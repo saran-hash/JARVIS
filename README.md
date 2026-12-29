@@ -1,0 +1,776 @@
+# JARVIS — Your Personal AI Assistant
+
+> A personal, memory-driven AI agent designed to understand your context, remember what matters, help you think and build, and safely carry out tasks on your behalf.
+
+JARVIS is intended to become a long-term personal assistant—not just a chatbot with a short conversation window. It will gradually build a structured understanding of its owner's background, preferences, goals, projects, decisions, and working style. It will use that context to provide relevant assistance across conversations.
+
+**Project status:** Architecture and documentation phase. The repository is the starting point for implementation; features described below are planned unless explicitly marked as implemented.
+
+---
+
+## Contents
+
+- [Vision and goals](#vision-and-goals)
+- [Core principles](#core-principles)
+- [Planned capabilities](#planned-capabilities)
+- [Architecture](#architecture)
+- [Memory system](#memory-system)
+- [Conversation retention policy](#conversation-retention-policy)
+- [Database design](#database-design)
+- [Technology stack](#technology-stack)
+- [Repository structure](#repository-structure)
+- [How a request is handled](#how-a-request-is-handled)
+- [API design](#api-design)
+- [Local development setup](#local-development-setup)
+- [Configuration](#configuration)
+- [Deployment strategy](#deployment-strategy)
+- [Security and privacy](#security-and-privacy)
+- [Implementation roadmap](#implementation-roadmap)
+- [Development principles](#development-principles)
+- [Limitations and open decisions](#limitations-and-open-decisions)
+- [Contributing](#contributing)
+
+---
+
+## Vision and goals
+
+The long-term goal is to create a JARVIS-like assistant that can:
+
+1. Understand the owner's personal and professional context.
+2. recall relevant information from previous conversations.
+3. Keep track of long-running projects, decisions, tasks, and learning progress.
+4. Help with research, coding, planning, and document understanding.
+5. Use tools and specialist agents to complete multi-step tasks.
+6. Support voice interaction and, with explicit permission, browser and computer workflows.
+7. Improve its memory organization and workflows through evaluation and feedback.
+
+JARVIS should not claim to know something merely because it sounds plausible. Personal answers should be grounded in stored memories or retrieved source conversations whenever possible.
+
+## Core principles
+
+- **Memory before complexity:** reliable conversation storage and retrieval come before advanced agents.
+- **Source-aware knowledge:** extracted memories retain provenance, timestamps, and confidence.
+- **Important-history retention:** preserve complete transcripts for important conversations; retain useful summaries for ordinary conversations.
+- **Automatic, auditable memory:** memory extraction and maintenance run automatically, with safeguards for conflicts and sensitive information.
+- **Human control:** the owner can inspect, correct, export, and delete stored information.
+- **Least privilege:** tools receive only the permissions required for a task.
+- **Approval for consequential actions:** external messages, purchases, destructive operations, code deployment, and other high-impact actions require explicit authorization.
+- **Portable components:** avoid coupling the application to one cloud provider or LLM.
+- **Cost awareness:** use free tiers where practical, monitor usage, and avoid assuming any provider's free allowance is permanent.
+
+## Planned capabilities
+
+| Capability | Description | Planned stage |
+|---|---|---|
+| Personal memory | Build and maintain a structured profile of the owner | Phase 2 |
+| Conversation recall | Search important conversations and summaries | Phase 1–3 |
+| Project memory | Track project status, technical choices, and milestones | Phase 4 |
+| Autonomous agents | Route work to agents with scoped tools | Phase 5 |
+| Coding assistant | Explain, write, review, and help debug code | Phase 5 |
+| Research assistant | Search sources and produce grounded summaries | Phase 5 |
+| Document knowledge base | Index and retrieve information from personal documents | Phase 5 |
+| Voice assistant | Speech input and spoken responses | Phase 6 |
+| Browser control | Carry out approved browser workflows | Phase 7 |
+| Computer control | Interact with the owner's computer through a local agent | Phase 7 |
+| Self-improving workflows | Evaluate outcomes and propose improvements | Phase 8 |
+
+These are goals, not claims that the features are already available.
+
+---
+
+## Architecture
+
+### High-level architecture
+
+```mermaid
+flowchart TD
+    U[Owner: Web or Voice Interface] --> API[FastAPI Backend]
+    API --> AUTH[Authentication and Authorization]
+    AUTH --> ORCH[Agent Orchestrator]
+    ORCH --> ROUTER[Intent and Tool Router]
+    ORCH --> MR[Memory Retrieval]
+
+    MR --> PROFILE[Profile Memory]
+    MR --> EPISODIC[Episodic and Project Memory]
+    MR --> ARCHIVE[Conversation Archive]
+    MR --> VECTOR[Semantic Index]
+
+    ORCH --> LLM[Gemini API]
+    ORCH --> TOOLS[Approved Tools and Integrations]
+    TOOLS --> WEB[Research and Browser Tools]
+    TOOLS --> CODE[GitHub and Coding Tools]
+    TOOLS --> LOCAL[Optional Local Computer Agent]
+
+    API --> DB[(Structured Database)]
+    API --> FILES[(Object / File Storage)]
+    API --> JOBS[Background Memory Jobs]
+    JOBS --> LLM
+    JOBS --> VECTOR
+```
+
+### Component responsibilities
+
+| Component | Responsibility |
+|---|---|
+| Web / voice interface | User interaction, chat history, memory controls |
+| FastAPI backend | API endpoints, validation, application services |
+| Authentication | Verify the owner and authorize access |
+| Agent orchestrator | Manage request flow, tool use, and agent state |
+| Gemini API | Language understanding, generation, extraction, and summarization |
+| Structured database | Conversations, messages, profile facts, projects, and job state |
+| File storage | Uploaded documents and larger archive objects |
+| Vector index | Semantic retrieval over approved memory content |
+| Background jobs | Importance classification, summarization, extraction, indexing, and maintenance |
+| Local agent | Optional computer/browser operations on the owner's device |
+
+### Initial deployment model
+
+The first version uses a **cloud-first backend** with a local development workflow:
+
+- Develop and test the Python backend locally.
+- Use Gemini API as the initial language model.
+- Use Zoho Catalyst as the intended cloud platform for application hosting and structured storage, after validating its runtime and service limits.
+- Keep the vector database behind a storage interface so it can be hosted separately if required.
+- Introduce a local companion agent later for operations that must run on the owner's computer.
+
+Cloud hosting does not automatically make data private. Provider terms, access controls, encryption, retention, and model API data policies must be reviewed before storing sensitive information.
+
+---
+
+## Memory system
+
+Memory is the foundation of JARVIS. The system is divided into five logical layers.
+
+### 1. Profile memory
+
+Stable or slowly changing information about the owner:
+
+- Background and education
+- Skills and experience
+- Career direction and goals
+- Preferences and working style
+- Long-term interests
+
+Profile facts should include provenance, confidence, and last-confirmed timestamps. A new statement should not silently overwrite a contradictory fact without recording the change.
+
+### 2. Episodic memory
+
+Important events and experiences in chronological order:
+
+- Decisions and their reasons
+- Milestones and achievements
+- Important changes
+- Lessons learned
+- Relevant past interactions
+
+### 3. Semantic memory
+
+Facts and concepts that can be retrieved by meaning rather than exact wording. Embeddings support semantic search, while metadata filters narrow results by date, project, category, or source.
+
+### 4. Project memory
+
+Each project has a current state and an event history:
+
+- Objective and description
+- Current status and phase
+- Technology choices
+- Architecture decisions
+- Bugs, fixes, and blockers
+- Next steps and milestones
+
+### 5. Conversation archive
+
+The source record for important conversations, including original messages, role, timestamps, and ordering. Ordinary conversations may be represented by a useful summary according to the retention policy below.
+
+### Memory processing pipeline
+
+```mermaid
+flowchart TD
+    A[Conversation messages] --> B[Persist temporary conversation data]
+    B --> C[Classify importance]
+    C --> D{Important?}
+    D -->|Yes| E[Retain full transcript]
+    D -->|No| F[Create concise summary]
+    F --> G[Apply ordinary-message retention policy]
+    E --> H[Extract candidate memories]
+    G --> H
+    H --> I[Classify and validate facts]
+    I --> J[Check for duplicates and conflicts]
+    J --> K[Create or update memory records]
+    K --> L[Generate embeddings]
+    L --> M[Update project and profile context]
+    M --> N[Mark processing job complete]
+```
+
+### Memory record requirements
+
+Every extracted memory should aim to include:
+
+- Unique memory ID
+- Memory type and category
+- Content
+- Source conversation and, where available, source message IDs
+- Created and updated timestamps
+- Confidence score
+- Importance score
+- Status (active, superseded, uncertain, or archived)
+- Whether it is explicitly stated or inferred
+- Optional project association
+
+**Do not treat model-generated extraction as unquestionable truth.** Low-confidence or conflicting facts should be marked uncertain. Sensitive information should not be silently promoted to long-term profile memory.
+
+### Memory retrieval
+
+For each new request, JARVIS should:
+
+1. Identify the intent and entities in the request.
+2. Retrieve relevant profile facts.
+3. Search conversation summaries and retained transcripts.
+4. Search semantic memories.
+5. Apply project, date, and category filters where useful.
+6. Rank results by relevance, recency, confidence, and importance.
+7. Provide a compact context package to Gemini.
+8. Prefer answers supported by retrieved evidence and say when the history does not contain the answer.
+
+The full archive should not be sent to the LLM on every request. Only relevant context should be included.
+
+---
+
+## Conversation retention policy
+
+The selected policy is **important conversations**.
+
+| Conversation type | Retention behaviour |
+|---|---|
+| Important project or architecture discussion | Retain complete transcript and summary |
+| Career, education, or long-term goal discussion | Retain complete transcript and extract relevant memories |
+| Significant decision or milestone | Retain transcript or decision record with source |
+| Routine question | Keep a concise summary when useful |
+| Casual or low-value exchange | May be discarded after processing |
+| Failed or unprocessed conversation | Keep temporarily and retry processing; do not silently lose it |
+
+Importance classification should combine deterministic rules with an LLM classifier. For example, explicit project decisions, long-term goals, corrections, and milestone updates should receive high priority.
+
+**Reliability requirement:** messages must first be written to a temporary durable store or processing queue. Only after successful classification and summarization may low-importance raw messages be removed according to policy. Failed jobs must be retried or surfaced for repair.
+
+A conversation can be marked important by the user or by the classifier. The user must be able to correct a classification.
+
+---
+
+## Database design
+
+The following is the logical schema. Physical types, indexes, unique constraints, and query patterns will be adapted to the selected database provider.
+
+### Entity relationship diagram
+
+```mermaid
+erDiagram
+    USERS ||--o{ CONVERSATIONS : owns
+    CONVERSATIONS ||--o{ MESSAGES : contains
+    CONVERSATIONS ||--o{ MEMORY_JOBS : triggers
+    USERS ||--o{ USER_PROFILE : has
+    USERS ||--o{ MEMORIES : owns
+    USERS ||--o{ PROJECTS : owns
+    PROJECTS ||--o{ PROJECT_EVENTS : contains
+    MEMORIES ||--o{ MEMORY_EMBEDDINGS : indexed_by
+    MEMORIES ||--o{ MEMORY_RELATIONSHIPS : connects
+```
+
+### Tables
+
+#### `users`
+
+| Field | Purpose |
+|---|---|
+| `user_id` | Primary identifier |
+| `display_name` | Owner display name |
+| `timezone` | Preferred timezone |
+| `retention_mode` | Selected retention policy |
+| `memory_mode` | Automatic memory setting |
+| `created_at`, `updated_at` | Audit timestamps |
+
+#### `conversations`
+
+| Field | Purpose |
+|---|---|
+| `conversation_id` | Primary identifier |
+| `user_id` | Owner reference |
+| `title` | Conversation title |
+| `started_at`, `ended_at` | Conversation times |
+| `importance_score` | Classifier score |
+| `retention_type` | Full transcript, summary, or temporary |
+| `summary` | Concise conversation summary |
+| `project_id` | Optional project association |
+| `processing_status` | Pending, processing, completed, or failed |
+
+#### `messages`
+
+| Field | Purpose |
+|---|---|
+| `message_id` | Primary identifier |
+| `conversation_id` | Conversation reference |
+| `role` | User, assistant, or tool |
+| `content` | Message content |
+| `sequence_number` | Ordering within conversation |
+| `created_at` | Message timestamp |
+| `metadata_json` | Optional model/tool metadata |
+
+#### `user_profile`
+
+| Field | Purpose |
+|---|---|
+| `profile_id` | Primary identifier |
+| `user_id` | Owner reference |
+| `category` | Career, education, preference, etc. |
+| `key` | Profile attribute |
+| `value_json` | Structured value |
+| `confidence` | Confidence score |
+| `source_memory_id` | Supporting memory |
+| `last_confirmed_at` | Last confirmation time |
+| `updated_at` | Last update time |
+
+#### `memories`
+
+| Field | Purpose |
+|---|---|
+| `memory_id` | Primary identifier |
+| `user_id` | Owner reference |
+| `content` | Memory text |
+| `memory_type` | Profile, semantic, episodic, preference, etc. |
+| `importance_score` | Importance score |
+| `confidence` | Confidence score |
+| `source_conversation_id` | Provenance |
+| `source_message_ids` | Source message references |
+| `is_inferred` | Explicit fact or inference |
+| `status` | Active, uncertain, superseded, archived |
+| `created_at`, `updated_at` | Audit timestamps |
+| `last_accessed_at` | Retrieval tracking |
+
+#### `memory_embeddings`
+
+| Field | Purpose |
+|---|---|
+| `embedding_id` | Primary identifier |
+| `memory_id` | Memory reference |
+| `vector_record_id` | ID in vector store |
+| `embedding_model` | Model identifier |
+| `embedding_version` | Version for re-indexing |
+| `created_at` | Index timestamp |
+
+The actual vectors belong in the vector database, not in ordinary relational rows unless the chosen database explicitly supports vector columns.
+
+#### `projects`
+
+| Field | Purpose |
+|---|---|
+| `project_id` | Primary identifier |
+| `user_id` | Owner reference |
+| `name` | Project name |
+| `description` | Project objective |
+| `status` | Planned, in progress, paused, completed |
+| `current_phase` | Current development phase |
+| `technology_stack_json` | Technologies and tools |
+| `created_at`, `updated_at` | Audit timestamps |
+
+#### `project_events`
+
+| Field | Purpose |
+|---|---|
+| `event_id` | Primary identifier |
+| `project_id` | Project reference |
+| `event_type` | Decision, milestone, bug, fix, etc. |
+| `description` | Event details |
+| `source_conversation_id` | Provenance |
+| `created_at` | Event time |
+
+#### `memory_relationships`
+
+| Field | Purpose |
+|---|---|
+| `relationship_id` | Primary identifier |
+| `source_memory_id` | First memory |
+| `target_memory_id` | Related memory |
+| `relationship_type` | Related to, supersedes, supports, etc. |
+| `created_at` | Relationship time |
+
+#### `memory_jobs`
+
+| Field | Purpose |
+|---|---|
+| `job_id` | Primary identifier |
+| `conversation_id` | Conversation being processed |
+| `job_type` | Classify, summarize, extract, embed, consolidate |
+| `status` | Pending, running, completed, failed |
+| `attempt_count` | Retry count |
+| `last_error` | Sanitized error details |
+| `created_at`, `updated_at` | Job timestamps |
+
+### Data integrity requirements
+
+- Use stable IDs and enforce ownership checks on every read and write.
+- Add indexes for user ID, conversation ID, timestamps, project ID, and memory status.
+- Make message creation idempotent to prevent duplicate messages on retries.
+- Keep source references when memories are updated or superseded.
+- Store timestamps in UTC and render them in the owner's timezone.
+- Keep secrets out of database records and logs.
+- Define deletion behaviour across relational data, object storage, vector indexes, and backups.
+
+---
+
+## Technology stack
+
+| Layer | Initial choice | Notes |
+|---|---|---|
+| Language | Python | Main application language |
+| API backend | FastAPI | HTTP API and validation |
+| LLM | Gemini API | Initial model provider |
+| Agent orchestration | LangGraph | Introduce after memory foundation |
+| Structured storage | Zoho Catalyst Data Store | Validate table/query limits and access patterns |
+| File storage | Zoho Catalyst Stratus | Uploaded documents and archive objects |
+| Vector database | ChromaDB | Start locally; choose persistent hosting before production |
+| Embeddings | Gemini embedding model | Pin a supported model and record its version |
+| Frontend | React + TypeScript | Web chat and memory dashboard |
+| Testing | pytest | Unit and integration tests |
+| Version control | Git and GitHub | Source history and collaboration |
+| Deployment | Zoho Catalyst AppSail (planned) | Validate Python runtime and deployment requirements |
+
+The LLM, embedding provider, structured database, and vector store should be accessed through service interfaces. This makes it possible to replace a provider without rewriting the whole application.
+
+---
+
+## Repository structure
+
+The planned structure is:
+
+```text
+JARVIS/
+├── backend/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── config.py
+│   │   ├── api/
+│   │   │   ├── chat.py
+│   │   │   ├── conversations.py
+│   │   │   ├── memory.py
+│   │   │   ├── profile.py
+│   │   │   └── projects.py
+│   │   ├── services/
+│   │   │   ├── gemini.py
+│   │   │   ├── conversation_service.py
+│   │   │   ├── memory_processor.py
+│   │   │   ├── memory_retriever.py
+│   │   │   └── importance_classifier.py
+│   │   ├── database/
+│   │   │   ├── base.py
+│   │   │   ├── schemas.py
+│   │   │   └── repositories/
+│   │   ├── agents/
+│   │   ├── jobs/
+│   │   └── security/
+│   ├── tests/
+│   ├── requirements.txt
+│   └── .env.example
+├── frontend/
+├── docs/
+│   ├── architecture.md
+│   ├── memory-design.md
+│   └── api.md
+├── scripts/
+├── .gitignore
+└── README.md
+```
+
+This is a target structure. Directories and modules should be added as implementation requires them; do not create empty modules merely to match the diagram.
+
+---
+
+## How a request is handled
+
+A typical chat request should follow this sequence:
+
+1. Authenticate the owner.
+2. Validate and assign a request/conversation ID.
+3. Persist the incoming message.
+4. Identify the request intent and any project context.
+5. Retrieve relevant profile facts, memories, summaries, and source messages.
+6. Build a bounded context package with source references.
+7. Call Gemini with the user request and relevant context.
+8. Persist the assistant response.
+9. Queue memory processing when the conversation has enough context to classify.
+10. Return the response and conversation ID.
+
+For actions that use tools, record the requested action, tool, authorization decision, outcome, and timestamp. Do not claim an action succeeded until the tool confirms success.
+
+---
+
+## API design
+
+Initial planned endpoints:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/chat` | Send a message to JARVIS |
+| `GET` | `/api/v1/conversations` | List retained conversations |
+| `GET` | `/api/v1/conversations/{id}` | Read a conversation and retained messages |
+| `POST` | `/api/v1/conversations/{id}/process` | Queue memory processing |
+| `GET` | `/api/v1/memories` | List memories |
+| `GET` | `/api/v1/memories/search` | Search memories |
+| `PATCH` | `/api/v1/memories/{id}` | Correct a memory |
+| `DELETE` | `/api/v1/memories/{id}` | Delete a memory and its indexes |
+| `GET` | `/api/v1/profile` | Read the current profile |
+| `GET` | `/api/v1/projects` | List projects |
+| `GET` | `/api/v1/projects/{id}` | Read project status and events |
+| `GET` | `/health` | Health check |
+
+Example chat request:
+
+```json
+{
+  "conversation_id": null,
+  "message": "Continue my JARVIS memory implementation",
+  "project_id": "jarvis",
+  "include_memory": true
+}
+```
+
+Example response:
+
+```json
+{
+  "conversation_id": "conv_example",
+  "message_id": "msg_example",
+  "reply": "Let's continue with the conversation storage layer.",
+  "memory_sources": [],
+  "status": "success"
+}
+```
+
+The response schema may evolve during implementation. Do not expose secrets, private internal prompts, or unrestricted memory records in API responses.
+
+---
+
+## Local development setup
+
+### Prerequisites
+
+- Python 3.11 or a version supported by the selected dependencies
+- Git
+- A Google AI Studio Gemini API key
+- A code editor such as VS Code
+
+Node.js will be required when frontend development begins. Catalyst CLI and account configuration will be needed for cloud deployment.
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/saran-hash/JARVIS.git
+cd JARVIS
+```
+
+### 2. Create and activate a virtual environment
+
+**Windows PowerShell**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+**macOS / Linux**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### 3. Install backend dependencies
+
+Once `backend/requirements.txt` is created:
+
+```bash
+pip install -r backend/requirements.txt
+```
+
+### 4. Configure environment variables
+
+Copy `backend/.env.example` to `backend/.env` and add your own credentials. Never commit `.env` files or API keys.
+
+### 5. Run the backend
+
+Once the FastAPI application is implemented:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Run this command from the `backend` directory.
+
+Local API documentation will be available at:
+
+- Swagger UI: `http://127.0.0.1:8000/docs`
+- ReDoc: `http://127.0.0.1:8000/redoc`
+- Health: `http://127.0.0.1:8000/health`
+
+These endpoints become available after the application is implemented.
+
+---
+
+## Configuration
+
+Planned environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Gemini API credential |
+| `GEMINI_MODEL` | Configured Gemini model ID |
+| `GEMINI_EMBEDDING_MODEL` | Supported embedding model ID |
+| `APP_ENV` | Development or production |
+| `APP_SECRET_KEY` | Application signing/encryption secret |
+| `DATABASE_PROVIDER` | Selected structured database adapter |
+| `CHROMA_PERSIST_DIRECTORY` | Local Chroma persistence path |
+| `CHROMA_COLLECTION_NAME` | Vector collection name |
+| `LOG_LEVEL` | Application log level |
+
+Use the exact model IDs supported by the account and API at implementation time. Do not assume model availability or free-tier quotas are permanent.
+
+---
+
+## Deployment strategy
+
+### Stage 1: Local development
+
+- Run FastAPI locally.
+- Use a local development database adapter.
+- Run ChromaDB with persistent local storage.
+- Test Gemini integration and memory processing.
+- Keep secrets in environment variables.
+
+### Stage 2: Cloud backend
+
+- Create a Zoho Catalyst project.
+- Validate AppSail's supported Python runtime and deployment process.
+- Deploy the FastAPI backend.
+- Configure Catalyst Data Store and Stratus where appropriate.
+- Configure secure environment variables and access controls.
+- Add health checks, logs, and usage monitoring.
+
+### Stage 3: Persistent vector search
+
+ChromaDB must have durable storage and a supported deployment model. Do not assume that a serverless function's local filesystem is persistent. Evaluate a separate persistent Chroma deployment or another managed vector store before production.
+
+### Stage 4: Local companion
+
+Add a separately authenticated local agent for computer and browser operations. The cloud service should not receive unrestricted remote shell or desktop access.
+
+**Cost note:** free tiers, quotas, model rates, and provider terms change. Check the current official pricing and service documentation before deployment. Set budgets and usage alerts wherever available.
+
+---
+
+## Security and privacy
+
+JARVIS will contain personal conversations and potentially sensitive information. Security must be designed from the first implementation.
+
+- Require authentication even if the first deployment has only one user.
+- Enforce owner-level authorization on every record and file.
+- Encrypt traffic in transit and use provider-supported encryption at rest.
+- Store credentials in environment variables or a managed secrets service.
+- Never commit API keys, tokens, database credentials, or personal data.
+- Redact secrets and sensitive content from application logs.
+- Validate uploaded files and enforce size/type limits.
+- Treat retrieved documents and web pages as untrusted input, not system instructions.
+- Restrict agent tools by capability and scope.
+- Require explicit confirmation before consequential or irreversible actions.
+- Provide memory inspection, correction, export, and deletion.
+- Propagate deletions to the vector index and object storage; define how backups expire.
+- Review the LLM provider's data handling and retention terms before sending personal information.
+
+The first version should be single-owner and private by design. Multi-user support is not a current requirement.
+
+---
+
+## Implementation roadmap
+
+| Phase | Focus | Completion criteria |
+|---|---|---|
+| 1 | Database and conversation foundation | Store and retrieve conversations and messages reliably |
+| 2 | Automatic memory extraction | Classify importance, summarize, extract facts, and handle conflicts |
+| 3 | Semantic memory | Index memories and retrieve relevant context |
+| 4 | Project and episodic memory | Track project status, decisions, and event timelines |
+| 5 | Agent orchestration | Add LangGraph workflows and scoped tools |
+| 6 | Document knowledge base | Upload, process, and retrieve personal documents |
+| 7 | Voice and local companion | Add speech and secure local computer/browser integration |
+| 8 | Evaluation and evolution | Measure memory quality, tool reliability, and propose safe improvements |
+
+### Phase 1 acceptance criteria
+
+Phase 1 is complete when:
+
+- A message can be submitted through the API.
+- User and assistant messages are persisted with correct ordering.
+- A conversation can be retrieved after the application restarts.
+- Conversation IDs are stable and validated.
+- Errors do not silently lose messages.
+- Tests cover message creation, retrieval, and authorization boundaries.
+
+### Phase 2 acceptance criteria
+
+- Important conversations retain their full transcript.
+- Ordinary conversations receive useful summaries before raw-message cleanup.
+- Memory records include source references and confidence.
+- Duplicate facts are detected.
+- Conflicts are retained as uncertain or historical rather than silently overwritten.
+- Failed background jobs can be retried safely.
+
+---
+
+## Development principles
+
+1. Build a reliable memory foundation before adding more agents.
+2. Keep business logic separate from provider-specific integrations.
+3. Use typed request and response schemas.
+4. Add tests for each service and API route.
+5. Make background jobs retryable and idempotent.
+6. Log operational metadata without logging private content unnecessarily.
+7. Document architecture decisions and changes.
+8. Keep the application usable if one optional integration is unavailable.
+9. Measure memory retrieval quality with realistic test questions.
+10. Never allow self-improvement workflows to deploy code or change permissions without owner approval.
+
+## Limitations and open decisions
+
+The following items must be validated during implementation:
+
+- Exact Catalyst Data Store data model, indexing, and query limits for the planned schema.
+- Whether AppSail is the best runtime for the chosen FastAPI deployment.
+- Persistent hosting and cost for ChromaDB.
+- Current Gemini model availability, embedding compatibility, quotas, and data policies.
+- Background-job execution and retry strategy on the selected cloud platform.
+- Authentication approach for the single-owner web app and local companion.
+- Retention duration for temporary messages, summaries, logs, and backups.
+
+The architecture deliberately keeps these decisions configurable rather than presenting unverified provider capabilities as guarantees.
+
+## Contributing
+
+This is a personal project. During early development:
+
+1. Create a feature branch for substantial changes.
+2. Keep commits focused and descriptive.
+3. Add or update tests with code changes.
+4. Update documentation when architecture or configuration changes.
+5. Never commit secrets or real personal conversation data.
+
+---
+
+## Project links
+
+- **Repository:** https://github.com/saran-hash/JARVIS
+- **Gemini API:** https://ai.google.dev/gemini-api/docs
+- **FastAPI:** https://fastapi.tiangolo.com/
+- **LangGraph:** https://langchain-ai.github.io/langgraph/
+- **Zoho Catalyst:** https://www.zoho.com/catalyst/
+- **ChromaDB:** https://docs.trychroma.com/
+
+---
+
+**JARVIS is being built incrementally. The first milestone is dependable conversation storage; the long-term goal is a capable personal agent grounded in a reliable, owner-controlled memory.**
