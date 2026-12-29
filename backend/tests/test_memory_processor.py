@@ -91,3 +91,31 @@ def test_upsert_updates_existing_memory_and_records_revision():
         assert updated.revisions[0].previous_content == "Prefers detailed explanations."
     finally:
         db.close()
+
+
+def test_owner_correction_records_revision_and_delete_removes_memory():
+    db = make_session()
+    try:
+        conversation = ConversationRepository(db).create("Owner correction")
+        repository = MemoryRepository(db)
+        memory = repository.upsert(
+            key="learning_style",
+            category="preference",
+            content="Prefers long explanations.",
+            importance=3,
+            confidence=0.9,
+            source_conversation_id=conversation.id,
+            source_message_ids=["message-1"],
+        )
+
+        corrected = repository.correct(
+            memory, content="Prefers practical step-by-step explanations.", importance=5
+        )
+        assert corrected.content == "Prefers practical step-by-step explanations."
+        assert corrected.importance == 5
+        assert corrected.revisions[-1].change_reason == "owner_correction"
+
+        repository.delete(corrected)
+        assert repository.get(memory.id) is None
+    finally:
+        db.close()
