@@ -29,7 +29,7 @@ def get_chat_service() -> ChatService:
     return ChatService()
 
 
-@app.get("/health", response_model=HealthRead, tags=["system"])
+@app.get("/", tags=["system"])\ndef root():\n    return {"name": "JARVIS API", "status": "running", "docs": "/docs", "health": "/health"}\n\n\n@app.get("/health", response_model=HealthRead, tags=["system"])
 def health(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
     return {"status": "ok", "database": "connected"}
