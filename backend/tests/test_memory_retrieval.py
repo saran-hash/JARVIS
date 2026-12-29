@@ -118,3 +118,51 @@ def test_retrieval_ignores_stale_vector_ids_not_present_in_sqlite():
         assert [item.memory.id for item in results] == [active.id]
     finally:
         db.close()
+
+
+def test_chroma_sync_removes_stale_ids_and_upserts_new_or_changed_text():
+    from types import SimpleNamespace
+    from app.services.memory_retrieval import ChromaMemoryVectorIndex
+
+    class FakeCollection:
+        def get(self, include):
+            assert include == ["documents"]
+            return {
+                "ids": ["stale-id", "unchanged-id", "changed-id"],
+                "documents": ["old stale", "same text", "old text"],
+            }
+
+    class FakeStore:
+        def __init__(self):
+            self._collection = FakeCollection()
+            self.deleted = []
+            self.added = None
+
+        def delete(self, ids):
+            self.deleted.extend(ids)
+
+        def add_texts(self, **kwargs):
+            self.added = kwargs
+
+    adapter = object.__new__(ChromaMemoryVectorIndex)
+    adapter.store = FakeStore()
+    memories = [
+        SimpleNamespace(
+            id="unchanged-id", content="same text", key="same",
+            category="profile", importance=3, confidence=0.9,
+        ),
+        SimpleNamespace(
+            id="changed-id", content="new text", key="changed",
+            category="project", importance=5, confidence=0.95,
+        ),
+        SimpleNamespace(
+            id="new-id", content="brand new", key="new",
+            category="goal", importance=4, confidence=0.8,
+        ),
+    ]
+
+    adapter.sync(memories)
+
+    assert adapter.store.deleted == ["stale-id"]
+    assert adapter.store.added["ids"] == ["changed-id", "new-id"]
+    assert adapter.store.added["texts"] == ["new text", "brand new"]
