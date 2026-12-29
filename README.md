@@ -923,3 +923,42 @@ Memory API:
 - DELETE /api/v1/memories/{id} — delete a memory and its revision history.
 
 Memory extraction requires the configured Gemini API key. It runs after the chat response and does not cause a successful chat request to fail if extraction encounters an error. Check the backend terminal logs if a memory is not created.
+
+## Phase 4 — Semantic memory retrieval
+
+JARVIS now has a semantic retrieval layer implemented with **Gemini embeddings + LangChain + ChromaDB**.
+
+- SQLite remains the authoritative store for memory records.
+- ChromaDB stores searchable vectors and can be rebuilt from active SQLite memories.
+- Each chat request searches for the most relevant memories and passes up to five results to Gemini.
+- Search ranking combines semantic similarity, memory importance, and confidence.
+- Memory edits and deletions are reflected in the vector index during the next search/chat synchronization.
+- If vector retrieval is unavailable, the chat request continues without memory context and logs the retrieval failure.
+
+### New configuration
+
+Add these to backend/.env (or copy the updated backend/.env.example):
+
+```env
+GEMINI_EMBEDDING_MODEL=models/gemini-embedding-001
+CHROMA_PERSIST_DIRECTORY=./data/chroma
+CHROMA_COLLECTION_NAME=jarvis_memories
+```
+
+The same Gemini API key is used for chat and embeddings. Chroma's local data is stored under the backend directory and should not be committed.
+
+### Semantic memory API
+
+- GET /api/v1/memories/search?q=What%20technology%20stack%20am%20I%20using&limit=5 — retrieve semantically related memories.
+- GET /api/v1/memories — inspect all active memory records.
+
+Install the new dependencies with pip install -r requirements.txt. On first semantic search with active memories, JARVIS creates the Chroma collection and embeds any records that are not indexed yet. Later searches embed the query and only re-embed changed/new memory records.
+
+### Current implementation status
+
+| Phase | Status |
+|---|---|
+| Conversation API + SQLite persistence | Implemented; owner verified initial tests |
+| Gemini + LangChain chat | Implemented; owner confirmed local chat works |
+| Automatic personal memory | Implemented in code; local verification pending |
+| Semantic memory retrieval | Implemented in code; local and live API verification pending |
