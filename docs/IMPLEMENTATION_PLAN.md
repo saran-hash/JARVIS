@@ -2,7 +2,7 @@
 
 This document converts the JARVIS architecture into an incremental, testable build plan. Follow the phases in order. Each phase has a concrete deliverable and acceptance criteria so that the project grows from a dependable personal chat application into a memory-driven, tool-using agent.
 
-> **Current status:** Planning baseline. A phase is complete only when its acceptance criteria pass and the implementation is committed. The roadmap does not imply that planned features already exist.
+> **Current status:** Phase 1 backend foundation has been committed (FastAPI, SQLite/SQLAlchemy, conversation and message APIs, and initial tests). Phase 1 remains in progress until persistence/restart, idempotency, owner-scoping, and automated test execution are verified. Later phases are not implemented.
 
 ## Product decisions
 
