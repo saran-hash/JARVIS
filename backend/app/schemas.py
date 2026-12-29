@@ -43,3 +43,16 @@ class ConversationDetail(ConversationRead):
 class HealthRead(BaseModel):
     status: str
     database: str
+
+
+
+class ChatRequest(BaseModel):
+    conversation_id: str | None = None
+    message: str = Field(min_length=1, max_length=20_000)
+
+
+class ChatResponse(BaseModel):
+    conversation_id: str
+    user_message_id: str
+    assistant_message_id: str
+    reply: str
