@@ -22,7 +22,7 @@ class MessageRead(BaseModel):
     role: str
     content: str
     sequence_number: int
-    metadata: dict | None
+    metadata: dict | None = Field(validation_alias="metadata_json")
     created_at: datetime
 
 
