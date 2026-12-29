@@ -45,7 +45,6 @@ class HealthRead(BaseModel):
     database: str
 
 
-
 class ChatRequest(BaseModel):
     conversation_id: str | None = None
     message: str = Field(min_length=1, max_length=20_000)
@@ -56,3 +55,24 @@ class ChatResponse(BaseModel):
     user_message_id: str
     assistant_message_id: str
     reply: str
+
+
+class MemoryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    key: str
+    category: str
+    content: str
+    importance: int
+    confidence: float
+    status: str
+    source_conversation_id: str | None
+    source_message_ids: list[str]
+    created_at: datetime
+    updated_at: datetime
+
+
+class MemoryUpdate(BaseModel):
+    content: str = Field(min_length=1, max_length=5_000)
+    importance: int | None = Field(default=None, ge=1, le=5)
