@@ -4,15 +4,29 @@ from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db
 from .repositories import ConversationRepository
-from .schemas import ConversationCreate, ConversationDetail, ConversationRead, HealthRead, MessageCreate, MessageRead
+from .schemas import (
+    ChatRequest,
+    ChatResponse,
+    ConversationCreate,
+    ConversationDetail,
+    ConversationRead,
+    HealthRead,
+    MessageCreate,
+    MessageRead,
+)
+from .services.chat import ChatConfigurationError, ChatProviderError, ChatService
 
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="JARVIS API",
-    description="Personal AI assistant backend — conversation persistence milestone.",
-    version="0.1.0",
+    description="Personal AI assistant backend with persistent conversations and Gemini chat.",
+    version="0.2.0",
 )
+
+
+def get_chat_service() -> ChatService:
+    return ChatService()
 
 
 @app.get("/health", response_model=HealthRead, tags=["system"])
@@ -55,3 +69,44 @@ def add_message(conversation_id: str, payload: MessageCreate, db: Session = Depe
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return repository.add_message(conversation, payload.role, payload.content, payload.metadata)
+
+
+@app.post("/api/v1/chat", response_model=ChatResponse, tags=["chat"])
+def chat(
+    payload: ChatRequest,
+    db: Session = Depends(get_db),
+    chat_service: ChatService = Depends(get_chat_service),
+):
+    repository = ConversationRepository(db)
+
+    if payload.conversation_id:
+        conversation = repository.get(payload.conversation_id)
+        if conversation is None:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+    else:
+        title = payload.message.strip().replace("\\n", " ")[:60] or "New conversation"
+        conversation = repository.create(title)
+
+    history = [
+        (message.role, message.content)
+        for message in conversation.messages
+        if message.role in {"user", "assistant"}
+    ][-19:]
+
+    user_message = repository.add_message(conversation, "user", payload.message)
+    history.append(("user", payload.message))
+
+    try:
+        reply = chat_service.generate_reply(history)
+    except ChatConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ChatProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    assistant_message = repository.add_message(conversation, "assistant", reply)
+    return ChatResponse(
+        conversation_id=conversation.id,
+        user_message_id=user_message.id,
+        assistant_message_id=assistant_message.id,
+        reply=reply,
+    )
