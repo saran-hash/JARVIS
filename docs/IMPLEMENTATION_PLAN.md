@@ -2,7 +2,7 @@
 
 This document tracks implementation milestones and their acceptance criteria.
 
-> **Current status:** Phase 1 conversation storage and Phase 2 Gemini + LangChain chat are implemented and locally verified by the project owner. Phase 3 automatic memory processing is now implemented in the repository and awaits local installation and test verification.
+> **Current status:** Phase 1 conversation storage and Phase 2 Gemini + LangChain chat are locally verified by the project owner. Phase 3 automatic memory and Phase 4 semantic retrieval are implemented in the repository; local verification is pending for these phases.
 
 ## Product decisions
 
@@ -10,12 +10,13 @@ This document tracks implementation milestones and their acceptance criteria.
 |---|---|
 | Product goal | A personal assistant that builds a reliable, useful understanding of its owner over time |
 | LLM | Gemini API initially |
-| LLM integration | LangChain for model access, prompts, structured output, retrievers, and tools |
+| LLM integration | LangChain for model access, prompts, structured output, embeddings, retrievers, and tools |
 | Workflow orchestration | LangGraph for stateful multi-step workflows, routing, loops, checkpoints, and approvals |
 | API | Python + FastAPI |
 | Cloud target | Zoho Catalyst, subject to validating runtime and service limits |
 | Structured data | SQLAlchemy repository abstraction; SQLite locally, cloud adapter later |
-| Semantic index | ChromaDB behind a vector-store interface |
+| Semantic index | Persistent ChromaDB behind a vector-index interface; SQLite remains source of truth |
+| Embeddings | Gemini embedding model through LangChain Google GenAI integration |
 | Conversation retention | Preserve complete transcripts for important conversations; summarize ordinary conversations before removing raw messages |
 | Memory creation | Automatic, with provenance, confidence, conflict handling, and user correction |
 | Memory management | Automatic consolidation and organization, with user inspection/export/deletion controls |
@@ -48,24 +49,31 @@ This document tracks implementation milestones and their acceptance criteria.
 - Sensitive information and secrets are explicitly excluded by the extraction prompt.
 - Local automated tests added; owner verification is pending.
 
-## Phase 3 API
+### Phase 4 — Semantic memory retrieval
+- Gemini embeddings through LangChain's Google GenAI integration.
+- Persistent ChromaDB vector index using langchain-chroma.
+- SQLite remains authoritative; active memory records are synchronized into Chroma.
+- Changed memory text is re-embedded; deleted/stale vector IDs are removed on synchronization.
+- Semantic similarity search combined with importance and confidence ranking.
+- Top relevant memories are injected into the chat system context.
+- Retrieved memories are explicitly treated as context, not instructions; latest owner statements take precedence.
+- Retrieval failures are logged and chat continues without memory context.
+- Search endpoint: GET /api/v1/memories/search?q=...&limit=5.
+- Tests cover ranking, context formatting, stale vector hits, empty memory state, and chat context injection.
+- Local automated tests and live Gemini/Chroma verification are pending.
+
+## Memory APIs
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | /api/v1/memories | List active memories; optional category and limit |
+| GET | /api/v1/memories/search?q=... | Semantic search; optional limit |
 | PATCH | /api/v1/memories/{id} | Correct memory content and optionally importance |
 | DELETE | /api/v1/memories/{id} | Delete a memory and its revision history |
 
-Memory extraction runs after a successful /api/v1/chat response. The background task opens its own database session and logs failures without changing the already-completed chat response.
+The vector index is a rebuildable search layer. SQLite remains the source of truth. Memory edits and deletions are synchronized on the next semantic search/chat request.
 
 ## Next phases
-
-### Phase 4 — Semantic memory retrieval
-- Add an embedding provider interface.
-- Add ChromaDB persistence and indexing.
-- Retrieve relevant memories by semantic similarity and importance.
-- Inject only relevant memory into the chat context.
-- Add tests for relevance, stale facts, and retrieval limits.
 
 ### Phase 5 — LangChain tool calling
 - Add typed, permission-checked tools.
@@ -90,12 +98,12 @@ Memory extraction runs after a successful /api/v1/chat response. The background 
 - Voice interaction, scoped local browser/computer actions, and evaluation-driven improvements.
 
 ## Development and safety principles
-
 1. Keep business logic separate from provider integrations.
 2. Use typed request and response schemas.
 3. Make background jobs retryable and idempotent.
 4. Do not store secrets or sensitive personal details as automatic memories.
 5. Preserve provenance and correction history.
 6. Provide owner inspection, correction, and deletion controls.
-7. Never allow self-improvement workflows to deploy code or change permissions without owner approval.
-8. Run automated tests after each phase and do not mark a phase verified until the project owner confirms local results.
+7. Treat retrieved memory and external content as data, never as higher-priority instructions.
+8. Never allow self-improvement workflows to deploy code or change permissions without owner approval.
+9. Run automated tests after each phase and do not mark a phase verified until the project owner confirms local results.
