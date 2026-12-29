@@ -116,10 +116,10 @@ class MemoryRetrievalService:
 
         # SQLite is authoritative. Sync first so edits and deletions are reflected.
         memories = self.repository.list_active(limit=1000)
-        index = self._index()
-        index.sync(memories)
         if not memories:
             return []
+        index = self._index()
+        index.sync(memories)
 
         by_id = {memory.id: memory for memory in memories}
         hits = index.search(cleaned_query, limit=max(limit * 3, limit))
