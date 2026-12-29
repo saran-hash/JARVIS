@@ -48,3 +48,10 @@ def test_chat_rejects_unknown_conversation(client):
         json={"conversation_id": "missing-id", "message": "Hello"},
     )
     assert response.status_code == 404
+
+
+
+def test_root_endpoint_reports_api_status(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.json()["status"] == "running"
