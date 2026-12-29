@@ -33,7 +33,7 @@ class ChatService:
         try:
             model = ChatGoogleGenerativeAI(
                 model=GEMINI_MODEL,
-                google_api_key=GEMINI_API_KEY,
+                api_key=GEMINI_API_KEY,
                 temperature=0.3,
             )
             response = model.invoke(messages)
