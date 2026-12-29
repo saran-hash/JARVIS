@@ -73,6 +73,16 @@ class MemoryRead(BaseModel):
     updated_at: datetime
 
 
+class MemorySearchResult(BaseModel):
+    memory_id: str
+    key: str
+    category: str
+    content: str
+    importance: int
+    confidence: float
+    relevance_score: float
+
+
 class MemoryUpdate(BaseModel):
     content: str = Field(min_length=1, max_length=5_000)
     importance: int | None = Field(default=None, ge=1, le=5)
