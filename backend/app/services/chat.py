@@ -34,7 +34,6 @@ class ChatService:
             model = ChatGoogleGenerativeAI(
                 model=GEMINI_MODEL,
                 api_key=GEMINI_API_KEY,
-                temperature=0.3,
             )
             response = model.invoke(messages)
             if isinstance(response.content, str):
