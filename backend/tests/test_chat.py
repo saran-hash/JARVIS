@@ -8,7 +8,8 @@ class FakeChatService(ChatService):
         return "Hello! I am ready."
 
 
-def test_chat_creates_conversation_and_persists_both_messages(client):
+def test_chat_creates_conversation_and_persists_both_messages(client, monkeypatch):
+    monkeypatch.setattr("app.main.process_conversation_memory", lambda conversation_id: None)
     app = client.app
     app.dependency_overrides[get_chat_service] = lambda: FakeChatService()
     try:
@@ -27,7 +28,8 @@ def test_chat_creates_conversation_and_persists_both_messages(client):
         app.dependency_overrides.pop(get_chat_service, None)
 
 
-def test_chat_continues_existing_conversation(client):
+def test_chat_continues_existing_conversation(client, monkeypatch):
+    monkeypatch.setattr("app.main.process_conversation_memory", lambda conversation_id: None)
     app = client.app
     app.dependency_overrides[get_chat_service] = lambda: FakeChatService()
     try:
@@ -50,8 +52,26 @@ def test_chat_rejects_unknown_conversation(client):
     assert response.status_code == 404
 
 
-
 def test_root_endpoint_reports_api_status(client):
     response = client.get("/")
     assert response.status_code == 200
     assert response.json()["status"] == "running"
+
+
+def test_memory_list_endpoint_starts_empty(client):
+    response = client.get("/api/v1/memories")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_memory_update_returns_404_for_unknown_id(client):
+    response = client.patch(
+        "/api/v1/memories/missing-id",
+        json={"content": "Corrected memory", "importance": 4},
+    )
+    assert response.status_code == 404
+
+
+def test_memory_delete_returns_404_for_unknown_id(client):
+    response = client.delete("/api/v1/memories/missing-id")
+    assert response.status_code == 404
