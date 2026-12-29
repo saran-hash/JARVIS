@@ -1,4 +1,8 @@
-from app.models import Memory
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database import Base
 from app.repositories import ConversationRepository, MemoryRepository
 from app.services.memory_retrieval import MemoryRetrievalService
 
@@ -17,6 +21,16 @@ class FakeVectorIndex:
         return self.hits[:limit]
 
 
+def make_session():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    return sessionmaker(bind=engine, expire_on_commit=False)()
+
+
 def add_memory(db, key, category, content, importance=3, confidence=0.9):
     conversation = ConversationRepository(db).create("Memory test")
     return MemoryRepository(db).upsert(
@@ -31,8 +45,6 @@ def add_memory(db, key, category, content, importance=3, confidence=0.9):
 
 
 def test_retrieval_syncs_sqlite_memories_and_returns_semantic_hits():
-    from test_memory_processor import make_session
-
     db = make_session()
     try:
         project = add_memory(
@@ -58,8 +70,6 @@ def test_retrieval_syncs_sqlite_memories_and_returns_semantic_hits():
 
 
 def test_retrieval_builds_prompt_context_from_relevant_memories():
-    from test_memory_processor import make_session
-
     db = make_session()
     try:
         memory = add_memory(
@@ -77,25 +87,34 @@ def test_retrieval_builds_prompt_context_from_relevant_memories():
 
 
 def test_retrieval_returns_no_context_when_no_active_memories():
-    from test_memory_processor import make_session
-
     db = make_session()
     try:
         index = FakeVectorIndex()
         service = MemoryRetrievalService(db, index)
         assert service.build_context("Hello") is None
-        assert index.synced == []
+        assert index.synced is None
     finally:
         db.close()
 
 
 def test_empty_query_does_not_initialize_or_search_index():
-    from test_memory_processor import make_session
-
     db = make_session()
     try:
         service = MemoryRetrievalService(db)
         assert service.search("   ") == []
         assert service.vector_index is None
+    finally:
+        db.close()
+
+
+def test_retrieval_ignores_stale_vector_ids_not_present_in_sqlite():
+    db = make_session()
+    try:
+        active = add_memory(db, "active_fact", "profile", "A current fact.")
+        stale = "deleted-memory-id"
+        index = FakeVectorIndex([(stale, 0.99), (active.id, 0.7)])
+        results = MemoryRetrievalService(db, index).search("current fact", limit=5)
+
+        assert [item.memory.id for item in results] == [active.id]
     finally:
         db.close()
