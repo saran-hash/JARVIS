@@ -4,7 +4,7 @@
 
 JARVIS is intended to become a long-term personal assistant—not just a chatbot with a short conversation window. It will gradually build a structured understanding of its owner's background, preferences, goals, projects, decisions, and working style. It will use that context to provide relevant assistance across conversations.
 
-**Project status:** Architecture and documentation phase. The repository is the starting point for implementation; features described below are planned unless explicitly marked as implemented.
+**Project status:** Phase 1 backend foundation has been added: FastAPI, SQLite persistence, conversation/message endpoints, and automated API tests. Gemini, LangChain, automatic memory, and agent workflows remain planned.
 
 ---
 
@@ -630,6 +630,20 @@ A simple question-answering request can use a LangChain model call without an ag
 
 ## API design
 
+### Implemented in Phase 1
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Check API and database connectivity |
+| `POST` | `/api/v1/conversations` | Create a conversation |
+| `GET` | `/api/v1/conversations` | List conversations (supports `limit` and `offset`) |
+| `GET` | `/api/v1/conversations/{id}` | Retrieve a conversation and its messages |
+| `POST` | `/api/v1/conversations/{id}/messages` | Append a user, assistant, or tool message |
+
+The current implementation uses SQLite locally and SQLAlchemy as its persistence layer. It is a single-owner development foundation; authentication and cloud database adapters are not implemented yet.
+
+### Planned endpoints
+
 Initial planned endpoints:
 
 | Method | Endpoint | Purpose |
@@ -710,25 +724,24 @@ source .venv/bin/activate
 
 ### 3. Install backend dependencies
 
-Once `backend/requirements.txt` is created:
-
-```bash
-pip install -r backend/requirements.txt
+```powershell
+cd backend
+pip install -r requirements.txt
 ```
 
 ### 4. Configure environment variables
 
-Copy `backend/.env.example` to `backend/.env` and add your own credentials. Never commit `.env` files or API keys.
+Copy `.env.example` to `.env` if you need to customize the database URL. The default SQLite database is created automatically. Never commit `.env` files or API keys.
 
 ### 5. Run the backend
 
-Once the FastAPI application is implemented:
+Run this command from the `backend` directory:
 
-```bash
+```powershell
 uvicorn app.main:app --reload
 ```
 
-Run this command from the `backend` directory.
+The API creates `jarvis.db` in the backend working directory on first startup.
 
 Local API documentation will be available at:
 
@@ -736,7 +749,7 @@ Local API documentation will be available at:
 - ReDoc: `http://127.0.0.1:8000/redoc`
 - Health: `http://127.0.0.1:8000/health`
 
-These endpoints become available after the application is implemented.
+The current Phase 1 backend exposes these endpoints. Interactive API docs are available at `/docs`.
 
 ---
 
