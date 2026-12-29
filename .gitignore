@@ -18,3 +18,7 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local vector database
+chroma/
+data/chroma/
