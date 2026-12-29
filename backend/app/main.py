@@ -167,7 +167,7 @@ def chat(
         if conversation is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
     else:
-        title = payload.message.strip().replace("\\n", " ")[:60] or "New conversation"
+        title = payload.message.strip().replace("\n", " ")[:60] or "New conversation"
         conversation = repository.create(title)
 
     history = [
