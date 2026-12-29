@@ -104,7 +104,7 @@ class MemoryRepository:
             memory.source_conversation_id = source_conversation_id
             memory.source_message_ids = list(
                 dict.fromkeys((memory.source_message_ids or []) + source_message_ids)
-            )
+            )[-100:]
             memory.status = "active"
             memory.updated_at = utc_now()
 
