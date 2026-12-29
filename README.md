@@ -902,3 +902,24 @@ This is a personal project. During early development:
 ---
 
 **JARVIS is being built incrementally. The first milestone is dependable conversation storage; the long-term goal is a capable personal agent grounded in a reliable, owner-controlled memory.**
+
+
+## Current implementation status
+
+| Phase | Status |
+|---|---|
+| Conversation API + SQLite persistence | Implemented; owner verified initial tests |
+| Gemini + LangChain chat | Implemented; owner confirmed local chat works |
+| Automatic personal memory | Implemented in code; local verification pending |
+| Semantic memory retrieval (ChromaDB) | Next |
+
+### Automatic memory
+
+After each successful chat response, JARVIS schedules a background extraction task. Gemini extracts only durable, explicitly supported profile facts, preferences, goals, projects, and experience. It excludes secrets and sensitive personal information. Memories are stored with importance, confidence, and source conversation/message IDs. Repeated facts are deduplicated by category and key; changes create revision history.
+
+Memory API:
+- GET /api/v1/memories — list active memories. Optional query parameters: category, limit.
+- PATCH /api/v1/memories/{id} — correct memory content and optionally importance.
+- DELETE /api/v1/memories/{id} — delete a memory and its revision history.
+
+Memory extraction requires the configured Gemini API key. It runs after the chat response and does not cause a successful chat request to fail if extraction encounters an error. Check the backend terminal logs if a memory is not created.
