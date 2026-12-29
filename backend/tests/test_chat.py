@@ -75,3 +75,16 @@ def test_memory_update_returns_404_for_unknown_id(client):
 def test_memory_delete_returns_404_for_unknown_id(client):
     response = client.delete("/api/v1/memories/missing-id")
     assert response.status_code == 404
+
+
+def test_chat_schedules_memory_processing(client, monkeypatch):
+    processed = []
+    monkeypatch.setattr("app.main.process_conversation_memory", lambda conversation_id: processed.append(conversation_id))
+    app = client.app
+    app.dependency_overrides[get_chat_service] = lambda: FakeChatService()
+    try:
+        response = client.post("/api/v1/chat", json={"message": "Hello JARVIS"})
+        assert response.status_code == 200
+        assert processed == [response.json()["conversation_id"]]
+    finally:
+        app.dependency_overrides.pop(get_chat_service, None)
