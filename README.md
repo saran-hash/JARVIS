@@ -4,7 +4,7 @@
 
 JARVIS is intended to become a long-term personal assistant—not just a chatbot with a short conversation window. It will gradually build a structured understanding of its owner's background, preferences, goals, projects, decisions, and working style. It will use that context to provide relevant assistance across conversations.
 
-**Project status:** Phase 1 backend foundation has been added: FastAPI, SQLite persistence, conversation/message endpoints, and automated API tests. Gemini, LangChain, automatic memory, and agent workflows remain planned.
+**Project status:** Phase 1 conversation persistence is implemented and locally verified by the project owner (5 tests passing). Phase 2 Gemini + LangChain chat integration has now been added and is ready for local API-key testing. Automatic memory and agent workflows remain planned.
 
 ---
 
@@ -639,6 +639,7 @@ A simple question-answering request can use a LangChain model call without an ag
 | `GET` | `/api/v1/conversations` | List conversations (supports `limit` and `offset`) |
 | `GET` | `/api/v1/conversations/{id}` | Retrieve a conversation and its messages |
 | `POST` | `/api/v1/conversations/{id}/messages` | Append a user, assistant, or tool message |
+| `POST` | `/api/v1/chat` | Send a message to Gemini through LangChain and persist both messages |
 
 The current implementation uses SQLite locally and SQLAlchemy as its persistence layer. It is a single-owner development foundation; authentication and cloud database adapters are not implemented yet.
 
@@ -731,7 +732,7 @@ pip install -r requirements.txt
 
 ### 4. Configure environment variables
 
-Copy `.env.example` to `.env` if you need to customize the database URL. The default SQLite database is created automatically. Never commit `.env` files or API keys.
+Copy `.env.example` to `.env`, then replace `your_gemini_api_key_here` with your Google AI Studio API key. Keep the key private and never commit `.env`. The default SQLite database is created automatically.
 
 ### 5. Run the backend
 
@@ -846,7 +847,9 @@ The detailed, task-by-task build plan is maintained in **[docs/IMPLEMENTATION_PL
 
 **Build principle:** establish reliable conversation storage and memory before adding autonomous capabilities. LangChain is introduced in Phase 2 and tool calling in Phase 5; LangGraph is introduced in Phase 6 for longer-running workflows.
 
-**Phase 1 milestone:** a message can be sent, persisted, and retrieved after the backend restarts. Do not move to advanced agents until this works and its tests pass.
+**Phase 1 milestone:** conversation and message persistence is implemented; the project owner reports all five initial API tests passing locally.
+
+**Phase 2 progress:** a `/api/v1/chat` endpoint now uses `ChatGoogleGenerativeAI` from LangChain to call Gemini, sends recent conversation history, and persists the user message and generated assistant response. This integration still needs to be installed and verified with the owner's Gemini API key.
 
 ## Development principles
 
