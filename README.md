@@ -815,38 +815,25 @@ The first version should be single-owner and private by design. Multi-user suppo
 
 ## Implementation roadmap
 
-| Phase | Focus | Completion criteria |
+The detailed, task-by-task build plan is maintained in **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**. It defines deliverables, dependencies, acceptance criteria, and the recommended implementation order.
+
+| Phase | Focus | Main outcome |
 |---|---|---|
-| 1 | Database and conversation foundation | Store and retrieve conversations and messages reliably |
-| 2 | Automatic memory extraction | Classify importance, summarize, extract facts, and handle conflicts |
-| 3 | Semantic memory | Index memories and retrieve relevant context |
-| 4 | Project and episodic memory | Track project status, decisions, and event timelines |
-| 5 | Agent orchestration | Add LangGraph workflows and scoped tools |
-| 6 | Document knowledge base | Upload, process, and retrieve personal documents |
-| 7 | Voice and local companion | Add speech and secure local computer/browser integration |
-| 8 | Evaluation and evolution | Measure memory quality, tool reliability, and propose safe improvements |
+| 0 | Project setup | Reproducible Python environment, FastAPI skeleton, tests |
+| 1 | Conversation foundation | Durable, owner-scoped conversation and message storage |
+| 2 | Gemini + LangChain | Model integration and persisted chat responses |
+| 3 | Automatic memory processing | Importance classification, summaries, extracted memories, conflict handling |
+| 4 | Semantic memory | ChromaDB indexing and hybrid memory retrieval |
+| 5 | LangChain tool calling | Typed, permission-checked tools connected to Gemini |
+| 6 | LangGraph workflows | Stateful multi-step agents, checkpoints, and approval gates |
+| 7 | Document knowledge base | Secure upload, indexing, retrieval, and source-grounded answers |
+| 8 | Web application | Chat UI, memory controls, project views, and approvals |
+| 9 | Cloud deployment | Validated Catalyst deployment, durable storage, monitoring, backups |
+| 10 | Voice, local companion, safe evolution | Voice interaction, scoped local actions, evaluation-driven improvements |
 
-### Phase 1 acceptance criteria
+**Build principle:** establish reliable conversation storage and memory before adding autonomous capabilities. LangChain is introduced in Phase 2 and tool calling in Phase 5; LangGraph is introduced in Phase 6 for longer-running workflows.
 
-Phase 1 is complete when:
-
-- A message can be submitted through the API.
-- User and assistant messages are persisted with correct ordering.
-- A conversation can be retrieved after the application restarts.
-- Conversation IDs are stable and validated.
-- Errors do not silently lose messages.
-- Tests cover message creation, retrieval, and authorization boundaries.
-
-### Phase 2 acceptance criteria
-
-- Important conversations retain their full transcript.
-- Ordinary conversations receive useful summaries before raw-message cleanup.
-- Memory records include source references and confidence.
-- Duplicate facts are detected.
-- Conflicts are retained as uncertain or historical rather than silently overwritten.
-- Failed background jobs can be retried safely.
-
----
+**Phase 1 milestone:** a message can be sent, persisted, and retrieved after the backend restarts. Do not move to advanced agents until this works and its tests pass.
 
 ## Development principles
 
