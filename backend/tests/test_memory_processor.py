@@ -119,3 +119,32 @@ def test_owner_correction_records_revision_and_delete_removes_memory():
         assert repository.get(memory.id) is None
     finally:
         db.close()
+
+
+def test_processor_keeps_only_model_cited_user_message_as_source():
+    db = make_session()
+    try:
+        repository = ConversationRepository(db)
+        conversation = repository.create("Multiple facts")
+        first_user = repository.add_message(conversation, "user", "I am building JARVIS with FastAPI.")
+        assistant = repository.add_message(conversation, "assistant", "I can help with that.")
+        second_user = repository.add_message(conversation, "user", "I also enjoy gardening.")
+        extractor = FakeMemoryExtractor([
+            ExtractedMemory(
+                key="jarvis_stack",
+                category="project",
+                content="The user is building JARVIS with FastAPI.",
+                importance=5,
+                confidence=0.98,
+                source_message_ids=[first_user.id, assistant.id, "not-a-real-message-id"],
+            )
+        ])
+
+        MemoryProcessor(db, extractor).process(conversation.id)
+        memory = MemoryRepository(db).list_active()[0]
+
+        assert memory.source_message_ids == [first_user.id]
+        assert second_user.id not in memory.source_message_ids
+        assert assistant.id not in memory.source_message_ids
+    finally:
+        db.close()
