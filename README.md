@@ -962,3 +962,20 @@ Install the new dependencies with pip install -r requirements.txt. On first sema
 | Gemini + LangChain chat | Implemented; owner confirmed local chat works |
 | Automatic personal memory | Implemented in code; local verification pending |
 | Semantic memory retrieval | Implemented in code; local and live API verification pending |
+
+## Phase 5 — LangChain tool calling
+
+JARVIS exposes typed, read-only tools to Gemini through LangChain:
+
+- `calculator` — safe arithmetic using a restricted AST evaluator, not Python `eval`.
+- `search_personal_memory` — semantic search over saved owner memories.
+- `search_conversations` — keyword search over retained user and assistant messages.
+- `get_current_datetime` — current India Standard Time.
+
+Gemini selects a tool when appropriate. LangChain sends tool schemas to the model, executes the selected Python function, returns a `ToolMessage`, and lets the model generate the final response. The execution loop is bounded to four tool rounds.
+
+Tool execution metadata is stored in SQLite and can be inspected at:
+
+`GET /api/v1/tools/executions?limit=50`
+
+No shell, file-system, browser, messaging, or external write actions are enabled in this phase. Those require separate capability scopes and owner approval.
