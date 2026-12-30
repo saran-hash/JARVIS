@@ -1,6 +1,6 @@
 # JARVIS Implementation Plan
 
-> **Current status:** Phases 1–4 have been implemented and locally tested by the project owner. Phase 5 is implemented in code and awaits local test verification.
+ > **Current status:** Phases 1–5 have been implemented and locally tested by the project owner. Phase 6 is implemented in code and awaits local test verification.
 
 ## Product decisions
 
