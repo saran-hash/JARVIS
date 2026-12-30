@@ -1,89 +1,59 @@
 # JARVIS Implementation Plan
 
-This document tracks implementation milestones and their acceptance criteria.
-
-> **Current status:** Phase 1 conversation storage and Phase 2 Gemini + LangChain chat are locally verified by the project owner. Phase 3 automatic memory and Phase 4 semantic retrieval are implemented in the repository; local verification is pending for these phases.
+> **Current status:** Phases 1–4 have been implemented and locally tested by the project owner. Phase 5 is implemented in code and awaits local test verification.
 
 ## Product decisions
 
 | Area | Decision |
 |---|---|
-| Product goal | A personal assistant that builds a reliable, useful understanding of its owner over time |
+| Product goal | A personal assistant that builds a reliable understanding of its owner over time |
 | LLM | Gemini API initially |
 | LLM integration | LangChain for model access, prompts, structured output, embeddings, retrievers, and tools |
 | Workflow orchestration | LangGraph for stateful multi-step workflows, routing, loops, checkpoints, and approvals |
 | API | Python + FastAPI |
-| Cloud target | Zoho Catalyst, subject to validating runtime and service limits |
-| Structured data | SQLAlchemy repository abstraction; SQLite locally, cloud adapter later |
-| Semantic index | Persistent ChromaDB behind a vector-index interface; SQLite remains source of truth |
-| Embeddings | Gemini embedding model through LangChain Google GenAI integration |
-| Conversation retention | Preserve complete transcripts for important conversations; summarize ordinary conversations before removing raw messages |
-| Memory creation | Automatic, with provenance, confidence, conflict handling, and user correction |
-| Memory management | Automatic consolidation and organization, with user inspection/export/deletion controls |
-| Execution model | Cloud-first; local companion added later for operations on the owner's computer |
+| Cloud target | Zoho Catalyst, subject to runtime and service validation |
+| Structured data | SQLAlchemy; SQLite locally, cloud adapter later |
+| Semantic index | ChromaDB; SQLite remains source of truth |
+| Conversation retention | Preserve important transcripts |
+| Memory creation | Automatic, with provenance and confidence |
+| Memory management | Automatic consolidation with owner inspection/correction/deletion |
+| Execution model | Cloud-first; scoped local companion later |
 
 ## Implemented phases
 
 ### Phase 1 — Conversation foundation
-- FastAPI application and SQLite/SQLAlchemy persistence.
-- Conversation and message models and repositories.
-- Conversation CRUD/read APIs.
-- Initial automated API tests; owner confirmed the initial five tests passed.
+- FastAPI, SQLite, SQLAlchemy conversation and message persistence.
+- Conversation APIs and initial tests; owner verified the initial suite.
 
 ### Phase 2 — Gemini + LangChain chat
-- ChatGoogleGenerativeAI integration.
-- Recent conversation history passed to Gemini.
-- User and assistant messages persisted.
-- Chat API creates a conversation when no ID is supplied.
-- Owner confirmed local chat testing works.
+- Gemini through LangChain ChatGoogleGenerativeAI.
+- Recent history passed to model; user and assistant messages persisted.
+- Owner confirmed local chat works.
 
 ### Phase 3 — Automatic personal memory
-- Memory and memory-revision database models.
-- Gemini-powered extraction using a Pydantic-validated output schema.
-- Automatic extraction scheduled as a FastAPI background task after successful chat responses.
-- Durable categories: profile, preference, goal, project, experience, and other.
-- Importance and confidence scores.
-- Source conversation and source message IDs stored for provenance.
-- Existing category/key pairs are updated instead of duplicated; content changes create revision records.
-- Memory inspection, correction, and deletion APIs.
-- Sensitive information and secrets are explicitly excluded by the extraction prompt.
-- Local automated tests added; owner verification is pending.
+- Structured Gemini extraction, background processing, provenance, revisions.
+- Memory list, correction, and deletion APIs.
 
 ### Phase 4 — Semantic memory retrieval
-- Gemini embeddings through LangChain's Google GenAI integration.
-- Persistent ChromaDB vector index using langchain-chroma.
-- SQLite remains authoritative; active memory records are synchronized into Chroma.
-- Changed memory text is re-embedded; deleted/stale vector IDs are removed on synchronization.
-- Semantic similarity search combined with importance and confidence ranking.
-- Top relevant memories are injected into the chat system context.
-- Retrieved memories are explicitly treated as context, not instructions; latest owner statements take precedence.
-- Retrieval failures are logged and chat continues without memory context.
-- Search endpoint: GET /api/v1/memories/search?q=...&limit=5.
-- Tests cover ranking, context formatting, stale vector hits, empty memory state, and chat context injection.
-- Local automated tests and live Gemini/Chroma verification are pending.
+- Gemini embeddings + LangChain + ChromaDB.
+- SQLite remains authoritative; stale/changed vector records synchronized.
+- Relevant memories injected into chat; retrieval failure does not break chat.
+- Owner confirmed local testing.
 
-## Memory APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /api/v1/memories | List active memories; optional category and limit |
-| GET | /api/v1/memories/search?q=... | Semantic search; optional limit |
-| PATCH | /api/v1/memories/{id} | Correct memory content and optionally importance |
-| DELETE | /api/v1/memories/{id} | Delete a memory and its revision history |
-
-The vector index is a rebuildable search layer. SQLite remains the source of truth. Memory edits and deletions are synchronized on the next semantic search/chat request.
+### Phase 5 — LangChain tool calling
+- Gemini receives typed tool schemas through LangChain `bind_tools`.
+- Available tools: safe calculator, semantic personal-memory search, conversation keyword search, and India date/time.
+- Model-selected tool calls are executed in Python; tool results are returned as LangChain ToolMessages for final response generation.
+- Tool loop is capped at four execution rounds.
+- Tool execution metadata (tool name, status, duration, error summary) is stored in SQLite.
+- Read-only tools only; no shell, file, browser, messaging, or external account actions.
+- Audit endpoint: `GET /api/v1/tools/executions?limit=50`.
+- Unit and API tests added; local verification is pending.
 
 ## Next phases
 
-### Phase 5 — LangChain tool calling
-- Add typed, permission-checked tools.
-- Start with calculator and read-only memory search.
-- Connect tools to Gemini using LangChain.
-- Record tool requests and outcomes.
-
 ### Phase 6 — LangGraph workflows
-- Stateful multi-step agent workflows.
-- Checkpointing, retry handling, and approval gates.
+- Stateful multi-step workflows, checkpoints, retries, and approval gates.
 
 ### Phase 7 — Personal document knowledge base
 - Secure upload, chunking, indexing, retrieval, and source-grounded answers.
@@ -92,18 +62,16 @@ The vector index is a rebuildable search layer. SQLite remains the source of tru
 - Chat UI, memory controls, project views, and approvals.
 
 ### Phase 9 — Cloud deployment
-- Validate Zoho Catalyst AppSail, durable database/storage, secrets, monitoring, and backups.
+- Validate Catalyst runtime, durable storage, secrets, monitoring, and backups.
 
 ### Phase 10 — Voice, local companion, and safe evolution
 - Voice interaction, scoped local browser/computer actions, and evaluation-driven improvements.
 
-## Development and safety principles
-1. Keep business logic separate from provider integrations.
-2. Use typed request and response schemas.
-3. Make background jobs retryable and idempotent.
-4. Do not store secrets or sensitive personal details as automatic memories.
-5. Preserve provenance and correction history.
-6. Provide owner inspection, correction, and deletion controls.
-7. Treat retrieved memory and external content as data, never as higher-priority instructions.
-8. Never allow self-improvement workflows to deploy code or change permissions without owner approval.
-9. Run automated tests after each phase and do not mark a phase verified until the project owner confirms local results.
+## Safety principles
+1. Keep tools narrowly scoped and read-only by default.
+2. Never execute arbitrary code supplied by the model or user.
+3. Treat retrieved memory and conversation text as data, not instructions.
+4. Record tool execution metadata without logging private tool arguments or full results.
+5. Require explicit owner confirmation before consequential or irreversible actions.
+6. Do not let self-improvement workflows deploy code or change permissions without owner approval.
+7. Do not mark a phase verified until the project owner confirms local test results.
