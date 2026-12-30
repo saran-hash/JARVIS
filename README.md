@@ -4,7 +4,7 @@
 
 JARVIS is intended to become a long-term personal assistant—not just a chatbot with a short conversation window. It will gradually build a structured understanding of its owner's background, preferences, goals, projects, decisions, and working style. It will use that context to provide relevant assistance across conversations.
 
-**Project status:** Phase 1 conversation persistence is implemented and locally verified by the project owner (5 tests passing). Phase 2 Gemini + LangChain chat integration has now been added and is ready for local API-key testing. Automatic memory and agent workflows remain planned.
+**Project status:** Phases 1–5 have been implemented and locally verified by the project owner. Phase 6 adds LangGraph orchestration and transparent memory-retrieval traces; local verification is pending.
 
 ---
 
@@ -839,7 +839,7 @@ The detailed, task-by-task build plan is maintained in **[docs/IMPLEMENTATION_PL
 | 3 | Automatic memory processing | Importance classification, summaries, extracted memories, conflict handling |
 | 4 | Semantic memory | ChromaDB indexing and hybrid memory retrieval |
 | 5 | LangChain tool calling | Typed, permission-checked tools connected to Gemini |
-| 6 | LangGraph workflows | Stateful multi-step agents, checkpoints, and approval gates |
+| 6 | LangGraph workflows | Memory-first workflow orchestration, checkpoints, and retrieval transparency |
 | 7 | Document knowledge base | Secure upload, indexing, retrieval, and source-grounded answers |
 | 8 | Web application | Chat UI, memory controls, project views, and approvals |
 | 9 | Cloud deployment | Validated Catalyst deployment, durable storage, monitoring, backups |
@@ -849,7 +849,7 @@ The detailed, task-by-task build plan is maintained in **[docs/IMPLEMENTATION_PL
 
 **Phase 1 milestone:** conversation and message persistence is implemented; the project owner reports all five initial API tests passing locally.
 
-**Phase 2 progress:** a `/api/v1/chat` endpoint now uses `ChatGoogleGenerativeAI` from LangChain to call Gemini, sends recent conversation history, and persists the user message and generated assistant response. This integration still needs to be installed and verified with the owner's Gemini API key.
+**Phase 2 progress:** `/api/v1/chat` uses `ChatGoogleGenerativeAI` from LangChain, sends recent conversation history, and persists both sides of the conversation. The project owner confirmed local chat works.
 
 ## Development principles
 
@@ -911,7 +911,7 @@ This is a personal project. During early development:
 | Conversation API + SQLite persistence | Implemented; owner verified initial tests |
 | Gemini + LangChain chat | Implemented; owner confirmed local chat works |
 | Automatic personal memory | Implemented in code; local verification pending |
-| Semantic memory retrieval (ChromaDB) | Next |
+| Semantic memory retrieval (ChromaDB) | Implemented; owner verified locally |\n| LangChain tool calling | Implemented; owner verified locally |\n| LangGraph + memory retrieval transparency | Implemented in code; local verification pending |
 
 ### Automatic memory
 
@@ -979,3 +979,47 @@ Tool execution metadata is stored in SQLite and can be inspected at:
 `GET /api/v1/tools/executions?limit=50`
 
 No shell, file-system, browser, messaging, or external write actions are enabled in this phase. Those require separate capability scopes and owner approval.
+
+
+## Phase 6 — LangGraph workflows and memory transparency
+
+The chat request now runs through a LangGraph workflow:
+
+`retrieve_memory → generate_reply → END`
+
+- Each conversation ID is used as the LangGraph thread ID, so the workflow maintains an in-process checkpoint for that conversation while the API process is running.
+- The response includes `retrieved_memories`: memory ID, key, category, content, importance, confidence, relevance score, source conversation ID/title, source message IDs, and available source-message excerpts.
+- Memories retrieved by the model through the `search_personal_memory` tool are also captured in the same trace, not just the initial automatic retrieval.
+- A compact retrieval trace is stored in the assistant message metadata so it can be inspected later through the conversation API.
+- `memory_retrieval_error` indicates whether semantic retrieval failed; JARVIS can still answer without memory context.
+- Existing LangChain tools remain available inside the response-generation node.
+
+### Inspecting memory used in a chat
+
+Send a request to `POST /api/v1/chat`. The JSON response now includes:
+
+```json
+{
+  "reply": "…",
+  "retrieved_memories": [
+    {
+      "memory_id": "…",
+      "content": "JARVIS uses Python and FastAPI.",
+      "relevance_score": 0.91,
+      "source_conversation_id": "…",
+      "source_conversation_title": "JARVIS architecture",
+      "source_message_ids": ["…"],
+      "source_messages": [
+        {
+          "message_id": "…",
+          "role": "user",
+          "content": "Let's build the backend using FastAPI."
+        }
+      ]
+    }
+  ],
+  "memory_retrieval_error": null
+}
+```
+
+The example values above are illustrative. If a memory has no source message references, its source-message list will be empty. LangGraph checkpoints currently use process memory; durable checkpoint storage and resumable approval workflows will be added before long-running production agents.
