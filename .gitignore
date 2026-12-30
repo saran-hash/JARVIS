@@ -21,4 +21,4 @@ Thumbs.db
 
 # Local vector database
 chroma/
-data/chroma/
+data/chroma/\ndata/uploads/
