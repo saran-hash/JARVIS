@@ -3,7 +3,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Quer
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .database import Base, engine, get_db
+from .config import DOCUMENT_MAX_UPLOAD_BYTES\nfrom .database import Base, engine, get_db
 from .models import Document
 from .repositories import ConversationRepository, MemoryRepository, ToolExecutionRepository
 from .schemas import (
@@ -117,7 +117,7 @@ def delete_memory(memory_id: str, db: Session = Depends(get_db)):
 async def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db)):
     service = DocumentKnowledgeService(db)
     try:
-        content = await file.read()
+        content = await file.read(DOCUMENT_MAX_UPLOAD_BYTES + 1)
         return service.ingest(file.filename or "uploaded-file", content)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
