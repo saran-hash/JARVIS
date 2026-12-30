@@ -1,16 +1,18 @@
 import logging
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db
+from .models import Document
 from .repositories import ConversationRepository, MemoryRepository, ToolExecutionRepository
 from .schemas import (
     ChatRequest, ChatResponse, ConversationCreate, ConversationDetail, ConversationRead,
-    HealthRead, MemoryRead, MemorySearchResult, MemoryUpdate, MessageCreate, MessageRead,
-    RetrievedMemoryRead, ToolExecutionRead,
+    DocumentRead, HealthRead, MemoryRead, MemorySearchResult, MemoryUpdate, MessageCreate,
+    MessageRead, RetrievedDocumentRead, RetrievedMemoryRead, ToolExecutionRead,
 )
 from .services.chat import ChatConfigurationError, ChatProviderError, ChatService
+from .services.documents import DocumentKnowledgeService
 from .services.memory_processor import process_conversation_memory
 from .services.memory_retrieval import MemoryRetrievalService
 from .services.tools import build_jarvis_tools
@@ -20,8 +22,8 @@ logger = logging.getLogger(__name__)
 Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title="JARVIS API",
-    description="Personal assistant with transparent memory retrieval and LangGraph workflows.",
-    version="0.6.0",
+    description="Personal assistant with transparent memory and document retrieval.",
+    version="0.7.0",
 )
 
 
@@ -111,6 +113,57 @@ def delete_memory(memory_id: str, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
+@app.post("/api/v1/documents", response_model=DocumentRead, status_code=201, tags=["documents"])
+async def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    service = DocumentKnowledgeService(db)
+    try:
+        content = await file.read()
+        return service.ingest(file.filename or "uploaded-file", content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Document upload/indexing failed")
+        raise HTTPException(status_code=503, detail="Document indexing failed. Check Gemini embedding configuration and server logs.") from exc
+    finally:
+        await file.close()
+
+
+@app.get("/api/v1/documents", response_model=list[DocumentRead], tags=["documents"])
+def list_documents(db: Session = Depends(get_db)):
+    return DocumentKnowledgeService(db).list_documents()
+
+
+@app.get("/api/v1/documents/search", response_model=list[RetrievedDocumentRead], tags=["documents"])
+def search_documents(
+    q: str = Query(min_length=1, max_length=2_000),
+    limit: int = Query(default=5, ge=1, le=20),
+    document_id: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    service = DocumentKnowledgeService(db)
+    if document_id and db.get(Document, document_id) is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    try:
+        return service.search(q, limit=limit, document_id=document_id)
+    except Exception as exc:
+        logger.exception("Document search failed")
+        raise HTTPException(status_code=503, detail="Document search is unavailable. Check embedding and Chroma configuration.") from exc
+
+
+@app.delete("/api/v1/documents/{document_id}", status_code=204, tags=["documents"])
+def delete_document(document_id: str, db: Session = Depends(get_db)):
+    service = DocumentKnowledgeService(db)
+    document = db.get(Document, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    try:
+        service.delete(document)
+    except Exception as exc:
+        logger.exception("Document deletion failed")
+        raise HTTPException(status_code=503, detail="Document deletion failed. Check server logs.") from exc
+    return Response(status_code=204)
+
+
 @app.get("/api/v1/tools/executions", response_model=list[ToolExecutionRead], tags=["tools"])
 def list_tool_executions(limit: int = Query(default=50, ge=1, le=200), db: Session = Depends(get_db)):
     return ToolExecutionRepository(db).list_recent(limit)
@@ -148,11 +201,20 @@ def chat(
             duration_ms=duration_ms, error_message=error,
         )
 
+    document_hits = []
+    document_retrieval_error = None
+    try:
+        document_hits = DocumentKnowledgeService(db).search(payload.message, limit=5)
+    except Exception as exc:
+        document_retrieval_error = type(exc).__name__
+        logger.exception("Document retrieval failed; continuing chat without document context")
+
     workflow = ChatWorkflow(memory_retrieval, chat_service)
     try:
         state = workflow.run(
             conversation_id=conversation.id, query=payload.message,
             history=history, tools=tools, on_tool_execution=record_tool,
+            document_context=DocumentKnowledgeService.format_context(document_hits),
         )
     except ChatConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -160,7 +222,6 @@ def chat(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     retrieved = list(state.get("retrieved_memories", []))
-    # Include additional memories explicitly searched by the model through its memory tool.
     known_ids = {item["memory_id"] for item in retrieved}
     for hit in tool_memory_hits:
         if hit.memory.id not in known_ids:
@@ -173,47 +234,45 @@ def chat(
                 "source_message_ids": memory.source_message_ids or [],
             })
             known_ids.add(memory.id)
-    retrieval_error = state.get("retrieval_error")
     visible_memories = []
     for item in retrieved:
         source_title, source_messages = repo.get_source_details(
             item.get("source_conversation_id"), item.get("source_message_ids", [])
         )
-        # Expose only original user statements as evidence; assistant acknowledgements
-        # are not provenance, even for memories created before Phase 6.1.
         source_messages = [message for message in source_messages if message.role == "user"]
         item["source_message_ids"] = [message.id for message in source_messages]
         visible_memories.append(RetrievedMemoryRead(
-            **item,
-            source_conversation_title=source_title,
+            **item, source_conversation_title=source_title,
             source_messages=[{
-                "message_id": message.id,
-                "role": message.role,
-                "content": message.content[:1000],
-                "created_at": message.created_at.isoformat(),
+                "message_id": message.id, "role": message.role,
+                "content": message.content[:1000], "created_at": message.created_at.isoformat(),
             } for message in source_messages],
         ))
 
+    visible_documents = [RetrievedDocumentRead(
+        document_id=hit.document_id, filename=hit.filename, page=hit.page,
+        chunk_index=hit.chunk_index, content=hit.content,
+        relevance_score=hit.relevance_score,
+    ) for hit in document_hits]
     assistant_message = repo.add_message(
         conversation, "assistant", state["reply"],
         metadata={
-            "retrieved_memories": [
-                {
-                    "memory_id": item.memory_id,
-                    "relevance_score": item.relevance_score,
-                    "source_conversation_id": item.source_conversation_id,
-                    "source_message_ids": item.source_message_ids,
-                } for item in visible_memories
-            ],
-            "memory_retrieval_error": retrieval_error,
+            "retrieved_memories": [{
+                "memory_id": item.memory_id, "relevance_score": item.relevance_score,
+                "source_conversation_id": item.source_conversation_id,
+                "source_message_ids": item.source_message_ids,
+            } for item in visible_memories],
+            "retrieved_documents": [item.model_dump() for item in visible_documents],
+            "memory_retrieval_error": state.get("retrieval_error"),
+            "document_retrieval_error": document_retrieval_error,
         },
     )
     background_tasks.add_task(process_conversation_memory, conversation.id)
     return ChatResponse(
-        conversation_id=conversation.id,
-        user_message_id=user_message.id,
-        assistant_message_id=assistant_message.id,
-        reply=state["reply"],
+        conversation_id=conversation.id, user_message_id=user_message.id,
+        assistant_message_id=assistant_message.id, reply=state["reply"],
         retrieved_memories=visible_memories,
-        memory_retrieval_error=retrieval_error,
+        memory_retrieval_error=state.get("retrieval_error"),
+        retrieved_documents=visible_documents,
+        document_retrieval_error=document_retrieval_error,
     )
