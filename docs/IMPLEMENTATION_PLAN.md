@@ -79,3 +79,11 @@
 5. Require explicit owner confirmation before consequential or irreversible actions.
 6. Do not let self-improvement workflows deploy code or change permissions without owner approval.
 7. Do not mark a phase verified until the project owner confirms local test results.
+
+
+## Phase 6.1 — Memory quality improvements
+
+- Add configurable relevance threshold and over-fetch before filtering.
+- Capture exact user-message provenance for each extracted memory; filter assistant messages and invalid IDs.
+- Improve semantic duplicate detection through existing-memory-aware extraction.
+- Preserve chat API compatibility and expose only user statements as evidence.
