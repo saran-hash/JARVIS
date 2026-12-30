@@ -20,3 +20,34 @@ def test_tool_execution_endpoint_returns_empty_list(client):
     response = client.get("/api/v1/tools/executions")
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_personal_memory_tool_reports_retrieved_items_to_trace_callback():
+    from types import SimpleNamespace
+    from app.services.tools import build_jarvis_tools
+
+    memory = SimpleNamespace(
+        id="memory-123", key="project", category="project",
+        content="JARVIS is built with FastAPI.", importance=5,
+        confidence=0.9, source_conversation_id="conversation-1",
+        source_message_ids=["message-1"],
+    )
+    hit = SimpleNamespace(memory=memory, relevance_score=0.91)
+
+    class FakeRetrieval:
+        def search(self, query, limit=5):
+            assert query == "JARVIS backend stack"
+            return [hit]
+
+    captured = []
+    tools = build_jarvis_tools(
+        db=None,
+        memory_retrieval=FakeRetrieval(),
+        on_memory_retrieval=lambda results: captured.extend(results),
+    )
+    result = next(tool for tool in tools if tool.name == "search_personal_memory").invoke(
+        {"query": "JARVIS backend stack"}
+    )
+
+    assert "JARVIS is built with FastAPI." in result
+    assert captured == [hit]
