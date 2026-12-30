@@ -179,6 +179,10 @@ def chat(
         source_title, source_messages = repo.get_source_details(
             item.get("source_conversation_id"), item.get("source_message_ids", [])
         )
+        # Expose only original user statements as evidence; assistant acknowledgements
+        # are not provenance, even for memories created before Phase 6.1.
+        source_messages = [message for message in source_messages if message.role == "user"]
+        item["source_message_ids"] = [message.id for message in source_messages]
         visible_memories.append(RetrievedMemoryRead(
             **item,
             source_conversation_title=source_title,
