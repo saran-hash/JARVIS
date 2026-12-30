@@ -15,7 +15,7 @@ class FakeMemoryExtractor:
 
     def extract(self, transcript, existing_memories):
         self.calls += 1
-        assert "USER:" in transcript
+        assert "ROLE=USER" in transcript
         return self.memories
 
 
