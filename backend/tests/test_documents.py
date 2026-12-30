@@ -139,3 +139,14 @@ def test_unsupported_file_type_is_rejected(tmp_path):
             service.ingest("script.py", b"print('no')")
     finally:
         db.close()
+
+
+def test_document_list_endpoint_starts_empty(client):
+    response = client.get("/api/v1/documents")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_document_delete_returns_404_for_unknown_id(client):
+    response = client.delete("/api/v1/documents/missing-document")
+    assert response.status_code == 404
