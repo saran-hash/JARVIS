@@ -135,7 +135,12 @@ def chat(
     history = [(m.role, m.content) for m in conversation.messages if m.role in {"user", "assistant"}][-19:]
     user_message = repo.add_message(conversation, "user", payload.message)
     history.append(("user", payload.message))
-    tools = build_jarvis_tools(db, memory_retrieval)
+    tool_memory_hits = []
+
+    def record_memory_retrieval(results):
+        tool_memory_hits.extend(results)
+
+    tools = build_jarvis_tools(db, memory_retrieval, on_memory_retrieval=record_memory_retrieval)
 
     def record_tool(name: str, status: str, duration_ms: float, error: str | None):
         ToolExecutionRepository(db).record(
@@ -154,7 +159,20 @@ def chat(
     except ChatProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    retrieved = state.get("retrieved_memories", [])
+    retrieved = list(state.get("retrieved_memories", []))
+    # Include additional memories explicitly searched by the model through its memory tool.
+    known_ids = {item["memory_id"] for item in retrieved}
+    for hit in tool_memory_hits:
+        if hit.memory.id not in known_ids:
+            memory = hit.memory
+            retrieved.append({
+                "memory_id": memory.id, "key": memory.key, "category": memory.category,
+                "content": memory.content, "importance": memory.importance,
+                "confidence": memory.confidence, "relevance_score": hit.relevance_score,
+                "source_conversation_id": memory.source_conversation_id,
+                "source_message_ids": memory.source_message_ids or [],
+            })
+            known_ids.add(memory.id)
     retrieval_error = state.get("retrieval_error")
     visible_memories = []
     for item in retrieved:
