@@ -17,11 +17,15 @@ MemoryCategory = Literal["profile", "preference", "goal", "project", "experience
 
 
 class ExtractedMemory(BaseModel):
-    key: str = Field(description="Stable snake_case identifier, reused when updating the same fact")
+    key: str = Field(description="Stable snake_case identifier; reuse an existing key for the same fact")
     category: MemoryCategory
-    content: str = Field(description="A concise, self-contained statement of the durable fact")
+    content: str = Field(description="A concise, self-contained statement of one durable fact")
     importance: int = Field(ge=1, le=5)
     confidence: float = Field(ge=0.0, le=1.0)
+    source_message_ids: list[str] = Field(
+        default_factory=list,
+        description="Only IDs of USER messages that directly support this exact fact",
+    )
 
 
 class MemoryExtraction(BaseModel):
@@ -29,7 +33,7 @@ class MemoryExtraction(BaseModel):
 
 
 class MemoryExtractor:
-    """Extract durable, non-sensitive memories using Gemini and a validated schema."""
+    """Extract durable facts and attach precise user-message provenance."""
 
     def extract(self, transcript: str, existing_memories: list[dict]) -> list[ExtractedMemory]:
         if not GEMINI_API_KEY:
@@ -41,26 +45,30 @@ class MemoryExtractor:
             SystemMessage(
                 content=(
                     "You are the memory extraction component of JARVIS. Extract only durable "
-                    "information that is explicitly supported by the conversation: stable profile "
-                    "facts, preferences, long-term goals, projects, and work/learning experience. "
+                    "information explicitly supported by USER messages: stable profile facts, "
+                    "preferences, long-term goals, projects, and work/learning experience. "
+                    "ASSISTANT messages are context only and must never be cited as evidence. "
+                    "For each fact, return only the IDs of the USER messages that directly support "
+                    "that exact fact. Do not attach every message ID to every memory. "
                     "Do not infer facts. Ignore greetings, one-off questions, temporary states, "
-                    "hypotheticals, and information that is likely to become stale quickly. "
-                    "Never store passwords, API keys, authentication tokens, financial account "
-                    "identifiers, precise home addresses, or sensitive personal information such "
-                    "as health/medical details, religion, political views, or sexual information. "
-                    "Use a short stable snake_case key. If a new statement updates an existing fact, "
-                    "reuse that fact's key and return the corrected current value. Do not create "
-                    "duplicate keys. importance: 5 means essential long-term context; 1 means "
-                    "useful but low priority. Return an empty memories list when nothing durable "
-                    "should be remembered. Output only data matching the requested schema.\n\n"
+                    "hypotheticals, and information likely to become stale quickly. Never store "
+                    "passwords, API keys, authentication tokens, financial account identifiers, "
+                    "precise home addresses, or sensitive personal information such as health/medical "
+                    "details, religion, political views, or sexual information. Use a short stable "
+                    "snake_case key. Compare with existing memories: if a fact is semantically the "
+                    "same as an existing fact, reuse its category and key and update its content "
+                    "instead of creating another memory. Keep distinct facts separate. "
+                    "importance: 5 means essential long-term context; 1 means useful but low priority. "
+                    "Return an empty memories list when nothing durable should be remembered. "
+                    "Output only data matching the requested schema.\n\n"
                     + parser.get_format_instructions()
                 )
             ),
             HumanMessage(
                 content=(
-                    "EXISTING MEMORIES (for deduplication and updates):\n"
+                    "EXISTING MEMORIES (deduplicate semantically; reuse matching category/key):\n"
                     f"{existing_memories}\n\n"
-                    "CONVERSATION TRANSCRIPT:\n"
+                    "TRANSCRIPT. Each message has an ID and role. Cite only supporting USER IDs:\n"
                     f"{transcript}"
                 )
             ),
@@ -87,22 +95,34 @@ class MemoryProcessor:
             message for message in conversation.messages
             if message.role in {"user", "assistant"}
         ][-30:]
-        if not messages:
+        user_messages = [message for message in messages if message.role == "user"]
+        if not user_messages:
             return 0
 
         transcript = "\n".join(
-            f"{message.role.upper()}: {message.content}" for message in messages
+            f"ID={message.id} ROLE={message.role.upper()} CONTENT={message.content}"
+            for message in messages
         )
+        allowed_user_ids = {message.id for message in user_messages}
         memory_repository = MemoryRepository(self.db)
         existing = [
             {"key": item.key, "category": item.category, "content": item.content}
-            for item in memory_repository.list_active(limit=100)
+            for item in memory_repository.list_active(limit=200)
         ]
         extracted = self.extractor.extract(transcript, existing)
-        source_message_ids = [message.id for message in messages]
 
         saved = 0
         for item in extracted:
+            # Never trust model-provided IDs blindly; keep only actual user messages.
+            source_ids = [
+                message_id for message_id in item.source_message_ids
+                if message_id in allowed_user_ids
+            ]
+            # Backward-compatible deterministic attribution when there is exactly one user
+            # message in this processing batch. For multi-message batches, do not guess.
+            if not source_ids and len(user_messages) == 1:
+                source_ids = [user_messages[0].id]
+
             memory_repository.upsert(
                 key=item.key,
                 category=item.category,
@@ -110,7 +130,7 @@ class MemoryProcessor:
                 importance=item.importance,
                 confidence=item.confidence,
                 source_conversation_id=conversation.id,
-                source_message_ids=source_message_ids,
+                source_message_ids=source_ids,
             )
             saved += 1
         return saved
