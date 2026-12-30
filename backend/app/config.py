@@ -17,3 +17,4 @@ CHROMA_PERSIST_DIRECTORY = os.getenv(
 CHROMA_COLLECTION_NAME = os.getenv(
     "CHROMA_COLLECTION_NAME", "jarvis_memories"
 ).strip()
+MEMORY_MIN_RELEVANCE_SCORE = float(os.getenv("MEMORY_MIN_RELEVANCE_SCORE", "0.60"))
