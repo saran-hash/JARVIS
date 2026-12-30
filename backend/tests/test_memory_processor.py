@@ -63,7 +63,10 @@ def test_processor_saves_extracted_memory_with_source():
 def test_upsert_updates_existing_memory_and_records_revision():
     db = make_session()
     try:
-        conversation = ConversationRepository(db).create("Preferences")
+        conversation_repo = ConversationRepository(db)
+        conversation = conversation_repo.create("Preferences")
+        message_one = conversation_repo.add_message(conversation, "user", "I prefer detailed explanations.")
+        message_two = conversation_repo.add_message(conversation, "user", "I now prefer concise, practical explanations.")
         repository = MemoryRepository(db)
         first = repository.upsert(
             key="response_style",
@@ -72,7 +75,7 @@ def test_upsert_updates_existing_memory_and_records_revision():
             importance=3,
             confidence=0.8,
             source_conversation_id=conversation.id,
-            source_message_ids=["message-1"],
+            source_message_ids=[message_one.id],
         )
         updated = repository.upsert(
             key="response_style",
@@ -81,12 +84,12 @@ def test_upsert_updates_existing_memory_and_records_revision():
             importance=4,
             confidence=0.95,
             source_conversation_id=conversation.id,
-            source_message_ids=["message-2"],
+            source_message_ids=[message_two.id],
         )
 
         assert first.id == updated.id
         assert updated.content == "Prefers concise, practical explanations."
-        assert updated.source_message_ids == ["message-1", "message-2"]
+        assert updated.source_message_ids == [message_one.id, message_two.id]
         assert len(updated.revisions) == 1
         assert updated.revisions[0].previous_content == "Prefers detailed explanations."
     finally:
