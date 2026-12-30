@@ -166,3 +166,19 @@ def test_chroma_sync_removes_stale_ids_and_upserts_new_or_changed_text():
     assert adapter.store.deleted == ["stale-id"]
     assert adapter.store.added["ids"] == ["changed-id", "new-id"]
     assert adapter.store.added["texts"] == ["new text", "brand new"]
+
+
+
+def test_retrieval_filters_memories_below_configured_relevance_threshold():
+    db = make_session()
+    try:
+        relevant = add_memory(db, "jarvis_project", "project", "Building JARVIS with FastAPI.", importance=5)
+        irrelevant = add_memory(db, "user_name", "profile", "The user's name is Saran.", importance=5)
+        index = FakeVectorIndex([(relevant.id, 0.80), (irrelevant.id, 0.30)])
+        service = MemoryRetrievalService(db, vector_index=index, min_relevance_score=0.60)
+
+        results = service.search("What is the JARVIS architecture?", limit=5)
+
+        assert [item.memory.id for item in results] == [relevant.id]
+    finally:
+        db.close()
