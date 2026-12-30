@@ -100,7 +100,20 @@ class MemoryRepository:
             memory.importance = max(memory.importance, importance)
             memory.confidence = confidence
             memory.source_conversation_id = source_conversation_id
-            memory.source_message_ids = list(dict.fromkeys((memory.source_message_ids or []) + source_message_ids))[-100:]
+            # Keep provenance restricted to real user messages. This also cleans legacy
+            # records that previously included assistant acknowledgements as evidence.
+            candidate_ids = list(dict.fromkeys((memory.source_message_ids or []) + source_message_ids))
+            if candidate_ids:
+                valid_ids = set(self.db.scalars(
+                    select(Message.id).where(
+                        Message.id.in_(candidate_ids), Message.role == "user"
+                    )
+                ).all())
+                memory.source_message_ids = [
+                    message_id for message_id in candidate_ids if message_id in valid_ids
+                ][-100:]
+            else:
+                memory.source_message_ids = []
             memory.status = "active"
             memory.updated_at = utc_now()
         self.db.commit()
