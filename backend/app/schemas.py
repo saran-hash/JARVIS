@@ -61,6 +61,15 @@ class RetrievedMemoryRead(BaseModel):
     source_messages: list[dict] = Field(default_factory=list)
 
 
+class RetrievedDocumentRead(BaseModel):
+    document_id: str
+    filename: str
+    page: int | None = None
+    chunk_index: int
+    content: str
+    relevance_score: float
+
+
 class ChatResponse(BaseModel):
     conversation_id: str
     user_message_id: str
@@ -68,6 +77,8 @@ class ChatResponse(BaseModel):
     reply: str
     retrieved_memories: list[RetrievedMemoryRead] = Field(default_factory=list)
     memory_retrieval_error: str | None = None
+    retrieved_documents: list[RetrievedDocumentRead] = Field(default_factory=list)
+    document_retrieval_error: str | None = None
 
 
 class MemoryRead(BaseModel):
@@ -108,4 +119,14 @@ class ToolExecutionRead(BaseModel):
     status: str
     duration_ms: float
     error_message: str | None
+    created_at: datetime
+
+
+class DocumentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    filename: str
+    file_type: str
+    chunk_count: int
+    status: str
     created_at: datetime
