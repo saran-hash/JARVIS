@@ -7,7 +7,10 @@ from langchain_chroma import Chroma
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from sqlalchemy.orm import Session
 
-from ..config import CHROMA_COLLECTION_NAME, CHROMA_PERSIST_DIRECTORY, GEMINI_API_KEY, GEMINI_EMBEDDING_MODEL
+from ..config import (
+    CHROMA_COLLECTION_NAME, CHROMA_PERSIST_DIRECTORY, GEMINI_API_KEY,
+    GEMINI_EMBEDDING_MODEL, MEMORY_MIN_RELEVANCE_SCORE,
+)
 from ..models import Memory
 from ..repositories import MemoryRepository
 
@@ -73,12 +76,18 @@ class ChromaMemoryVectorIndex:
 
 
 class MemoryRetrievalService:
-    """Synchronize the vector index and rank semantically relevant active memories."""
+    """Retrieve only memories that clear a configurable relevance threshold."""
 
-    def __init__(self, db: Session, vector_index: MemoryVectorIndex | None = None):
+    def __init__(
+        self, db: Session, vector_index: MemoryVectorIndex | None = None,
+        min_relevance_score: float | None = None,
+    ):
         self.db = db
         self.repository = MemoryRepository(db)
         self.vector_index = vector_index
+        self.min_relevance_score = (
+            MEMORY_MIN_RELEVANCE_SCORE if min_relevance_score is None else min_relevance_score
+        )
 
     def _index(self) -> MemoryVectorIndex:
         if self.vector_index is None:
@@ -87,7 +96,7 @@ class MemoryRetrievalService:
 
     def search(self, query: str, limit: int = 5) -> list[RetrievedMemory]:
         cleaned_query = query.strip()
-        if not cleaned_query:
+        if not cleaned_query or limit <= 0:
             return []
         memories = self.repository.list_active(limit=1000)
         if not memories:
@@ -95,14 +104,18 @@ class MemoryRetrievalService:
         index = self._index()
         index.sync(memories)
         by_id = {memory.id: memory for memory in memories}
-        hits = index.search(cleaned_query, limit=max(limit * 3, limit))
+        # Over-fetch before thresholding so weak matches do not occupy the result slots.
+        hits = index.search(cleaned_query, limit=max(limit * 5, 20))
         ranked = []
         for memory_id, semantic_score in hits:
             memory = by_id.get(memory_id)
             if memory is None:
                 continue
             combined = 0.80 * semantic_score + 0.12 * (memory.importance / 5) + 0.08 * memory.confidence
-            ranked.append(RetrievedMemory(memory, round(combined, 4)))
+            score = round(combined, 4)
+            if score < self.min_relevance_score:
+                continue
+            ranked.append(RetrievedMemory(memory, score))
         ranked.sort(key=lambda item: item.relevance_score, reverse=True)
         return ranked[:limit]
 
