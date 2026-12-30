@@ -62,7 +62,7 @@
 ### Phase 7 — Personal document knowledge base
 - Secure upload, chunking, indexing, retrieval, and source-grounded answers.
 
-### Phase 8 — Web application
+### Phase 7 — Personal document knowledge base (implemented in code; local verification pending)\n- Upload PDF, DOCX, TXT, and Markdown documents with a 10 MB default limit.\n- Extract text and split it into overlapping chunks; preserve PDF page metadata.\n- Store document metadata in SQLite and vectors in a separate `jarvis_documents` Chroma collection.\n- Search across all uploaded documents by default; optionally filter to one document.\n- Inject relevant passages into chat and expose filename/page/chunk/relevance in `retrieved_documents`.\n- List and delete documents, including their source files and vector chunks.\n- Deduplicate identical uploads using SHA-256.\n\n### Phase 8 — Web application
 - Chat UI, memory controls, project views, and approvals.
 
 ### Phase 9 — Cloud deployment
