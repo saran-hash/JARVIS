@@ -126,6 +126,12 @@ def test_chat_passes_retrieved_memory_to_chat_service(client, monkeypatch):
         response = client.post("/api/v1/chat", json={"message": "Hello JARVIS"})
         assert response.status_code == 200
         assert fake_chat.received_memory_context == "The owner is building JARVIS with Gemini."
+        retrieved = response.json()["retrieved_memories"]
+        assert len(retrieved) == 1
+        assert retrieved[0]["memory_id"] == "memory-1"
+        assert retrieved[0]["content"] == "The owner is building JARVIS with Gemini."
+        assert retrieved[0]["relevance_score"] == 0.93
+        assert retrieved[0]["source_message_ids"] == []
     finally:
         app.dependency_overrides.pop(get_chat_service, None)
         app.dependency_overrides.pop(get_memory_retrieval_service, None)
