@@ -48,12 +48,16 @@
 - Tool execution metadata (tool name, status, duration, error summary) is stored in SQLite.
 - Read-only tools only; no shell, file, browser, messaging, or external account actions.
 - Audit endpoint: `GET /api/v1/tools/executions?limit=50`.
-- Unit and API tests added; local verification is pending.
+- Unit and API tests added; owner confirmed Phase 5 works locally.
 
 ## Next phases
 
-### Phase 6 — LangGraph workflows
-- Stateful multi-step workflows, checkpoints, retries, and approval gates.
+### Phase 6 — LangGraph workflows and transparent memory retrieval
+- LangGraph coordinates semantic memory retrieval and tool-enabled response generation.
+- Per-conversation in-process checkpoints are enabled.
+- Chat responses expose retrieved memories, relevance, and source conversation/message provenance.
+- Memories retrieved by the model through the memory-search tool are included in the same trace.
+- Durable checkpoints, retry policies, and resumable approval gates remain future hardening tasks.
 
 ### Phase 7 — Personal document knowledge base
 - Secure upload, chunking, indexing, retrieval, and source-grounded answers.
