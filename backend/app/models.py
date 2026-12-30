@@ -4,8 +4,10 @@ from sqlalchemy import DateTime, Float, ForeignKey, Integer, JSON, String, Text,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
 
 class Conversation(Base):
     __tablename__ = "conversations"
@@ -15,6 +17,7 @@ class Conversation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
     messages: Mapped[list["Message"]] = relationship(back_populates="conversation", cascade="all, delete-orphan", order_by="Message.sequence_number")
+
 
 class Message(Base):
     __tablename__ = "messages"
@@ -27,6 +30,7 @@ class Message(Base):
     metadata_json: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
 
 class Memory(Base):
     __tablename__ = "memories"
@@ -44,6 +48,7 @@ class Memory(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
     revisions: Mapped[list["MemoryRevision"]] = relationship(back_populates="memory", cascade="all, delete-orphan", order_by="MemoryRevision.created_at")
 
+
 class MemoryRevision(Base):
     __tablename__ = "memory_revisions"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
@@ -55,6 +60,7 @@ class MemoryRevision(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     memory: Mapped[Memory] = relationship(back_populates="revisions")
 
+
 class ToolExecution(Base):
     __tablename__ = "tool_executions"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
@@ -63,4 +69,16 @@ class ToolExecution(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     duration_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0)
     error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class Document(Base):
+    __tablename__ = "documents"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    file_path: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="indexed", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
