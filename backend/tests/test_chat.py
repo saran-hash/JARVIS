@@ -6,7 +6,7 @@ class FakeChatService(ChatService):
     def __init__(self):
         self.received_memory_context = None
 
-    def generate_reply(self, history, memory_context=None):
+    def generate_reply(self, history, memory_context=None, tools=None, on_tool_execution=None):
         assert history[-1] == ("user", "Hello JARVIS")
         self.received_memory_context = memory_context
         return "Hello! I am ready."
