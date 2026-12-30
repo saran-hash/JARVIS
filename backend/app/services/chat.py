@@ -27,11 +27,13 @@ class ChatService:
             if tools:
                 model = model.bind_tools(tools)
                 tool_map = {tool.name: tool for tool in tools}
-                for _ in range(4):
+                for round_index in range(5):
                     response = model.invoke(messages)
                     calls = getattr(response, "tool_calls", None) or []
                     messages.append(response)
                     if not calls: break
+                    if round_index == 4:
+                        raise ChatProviderError("The tool-call limit was reached. Please narrow the request.")
                     for call in calls:
                         name = call.get("name", "")
                         tool = tool_map.get(name)
@@ -48,7 +50,6 @@ class ChatService:
                                 result = f"Tool execution failed: {type(exc).__name__}."
                                 if on_tool_execution: on_tool_execution(name, "error", (time.perf_counter()-started)*1000, str(exc))
                         messages.append(ToolMessage(content=result, tool_call_id=call.get("id", "")))
-                else: raise ChatProviderError("The tool-call limit was reached. Please narrow the request.")
             else: response = model.invoke(messages)
             content = response.content
             reply = content.strip() if isinstance(content, str) else "\n".join(str(p.get("text", "")) for p in content if isinstance(p, dict) and p.get("text")).strip()
