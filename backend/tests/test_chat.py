@@ -100,11 +100,21 @@ def test_chat_schedules_memory_processing(client, monkeypatch):
 
 
 def test_chat_passes_retrieved_memory_to_chat_service(client, monkeypatch):
+    from types import SimpleNamespace
     from app.main import get_memory_retrieval_service
 
     class FakeRetrieval:
-        def build_context(self, query, limit=5):
+        def search(self, query, limit=5):
             assert query == "Hello JARVIS"
+            memory = SimpleNamespace(
+                id="memory-1", key="jarvis_project", category="project",
+                content="The owner is building JARVIS with Gemini.",
+                importance=5, confidence=0.95, source_conversation_id=None,
+                source_message_ids=[],
+            )
+            return [SimpleNamespace(memory=memory, relevance_score=0.93)]
+
+        def format_context(self, results):
             return "The owner is building JARVIS with Gemini."
 
     monkeypatch.setattr("app.main.process_conversation_memory", lambda conversation_id: None)
