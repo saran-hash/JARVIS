@@ -1023,3 +1023,11 @@ Send a request to `POST /api/v1/chat`. The JSON response now includes:
 ```
 
 The example values above are illustrative. If a memory has no source message references, its source-message list will be empty. LangGraph checkpoints currently use process memory; durable checkpoint storage and resumable approval workflows will be added before long-running production agents.
+
+
+### Phase 6.1 — Memory quality and provenance
+
+- Configure `MEMORY_MIN_RELEVANCE_SCORE` (default `0.60`) to prevent weak semantic matches from entering chat context.
+- Memory extraction cites the exact supporting user-message IDs; assistant responses are never treated as evidence.
+- Legacy provenance is filtered to user messages in chat retrieval responses and cleaned in storage when that memory is next updated.
+- Existing and new memories are compared during extraction to encourage reuse of stable category/key pairs rather than duplicate facts.
