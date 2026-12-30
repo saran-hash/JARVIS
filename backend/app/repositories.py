@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 from .models import Conversation, Memory, MemoryRevision, Message, ToolExecution, utc_now
