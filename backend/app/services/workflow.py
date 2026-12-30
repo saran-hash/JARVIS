@@ -15,15 +15,15 @@ class ChatWorkflowState(TypedDict, total=False):
     retrieved_memories: list[dict[str, Any]]
     memory_context: str | None
     retrieval_error: str | None
+    document_context: str | None
     reply: str
 
 
-# Checkpoints are retained for the life of the API process and grouped by conversation ID.
 _checkpointer = InMemorySaver()
 
 
 class ChatWorkflow:
-    """LangGraph orchestration for memory retrieval followed by tool-enabled response generation."""
+    """LangGraph orchestration for memory and document retrieval before response generation."""
 
     def __init__(self, retrieval: MemoryRetrievalService, chat_service: ChatService):
         self.retrieval = retrieval
@@ -37,13 +37,9 @@ class ChatWorkflow:
             for hit in hits:
                 memory = hit.memory
                 visible.append({
-                    "memory_id": memory.id,
-                    "key": memory.key,
-                    "category": memory.category,
-                    "content": memory.content,
-                    "importance": memory.importance,
-                    "confidence": memory.confidence,
-                    "relevance_score": hit.relevance_score,
+                    "memory_id": memory.id, "key": memory.key, "category": memory.category,
+                    "content": memory.content, "importance": memory.importance,
+                    "confidence": memory.confidence, "relevance_score": hit.relevance_score,
                     "source_conversation_id": memory.source_conversation_id,
                     "source_message_ids": memory.source_message_ids or [],
                 })
@@ -52,11 +48,13 @@ class ChatWorkflow:
             return {"retrieved_memories": [], "memory_context": None, "retrieval_error": type(exc).__name__}
 
     def run(self, *, conversation_id: str, query: str, history: list[tuple[str, str]],
-            tools: list | None = None, on_tool_execution=None) -> ChatWorkflowState:
+            tools: list | None = None, on_tool_execution=None,
+            document_context: str | None = None) -> ChatWorkflowState:
         def generate_reply(state: ChatWorkflowState) -> dict:
             reply = self.chat_service.generate_reply(
                 state["history"], memory_context=state.get("memory_context"),
-                tools=tools, on_tool_execution=on_tool_execution,
+                document_context=document_context, tools=tools,
+                on_tool_execution=on_tool_execution,
             )
             return {"reply": reply}
 
