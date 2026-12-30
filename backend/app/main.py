@@ -3,7 +3,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Quer
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .config import DOCUMENT_MAX_UPLOAD_BYTES\nfrom .database import Base, engine, get_db
+from .config import DOCUMENT_MAX_UPLOAD_BYTES, DOCUMENT_RETRIEVAL_LIMIT\nfrom .database import Base, engine, get_db
 from .models import Document
 from .repositories import ConversationRepository, MemoryRepository, ToolExecutionRepository
 from .schemas import (
@@ -204,7 +204,7 @@ def chat(
     document_hits = []
     document_retrieval_error = None
     try:
-        document_hits = DocumentKnowledgeService(db).search(payload.message, limit=5)
+        document_hits = DocumentKnowledgeService(db).search(payload.message, limit=DOCUMENT_RETRIEVAL_LIMIT)
     except Exception as exc:
         document_retrieval_error = type(exc).__name__
         logger.exception("Document retrieval failed; continuing chat without document context")
