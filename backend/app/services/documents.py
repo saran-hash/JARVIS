@@ -109,20 +109,26 @@ class DocumentKnowledgeService:
                 id=document_id, filename=safe_name, file_type=extension[1:],
                 file_path=str(path), sha256=digest, chunk_count=len(chunks), status="indexed",
             )
-            self.db.add(record)
-            self.db.commit()
-            self.db.refresh(record)
+            ids = [f"{document_id}:{index}" for index in range(len(chunks))]
             self._vector_store().add_texts(
                 texts=[chunk for _, chunk in chunks],
                 metadatas=[{
                     "document_id": document_id, "filename": safe_name,
                     "page": page or 0, "chunk_index": index,
                 } for index, (page, _) in enumerate(chunks)],
-                ids=[f"{document_id}:{index}" for index in range(len(chunks))],
+                ids=ids,
             )
+            self.db.add(record)
+            self.db.commit()
+            self.db.refresh(record)
             return record
         except Exception:
             self.db.rollback()
+            if self.store is not None:
+                try:
+                    self.store.delete(ids=[f"{document_id}:{i}" for i in range(locals().get("chunks", []) and len(chunks) or 0)])
+                except Exception:
+                    pass
             path.unlink(missing_ok=True)
             raise
 
