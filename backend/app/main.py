@@ -4,7 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .config import DOCUMENT_MAX_UPLOAD_BYTES, DOCUMENT_RETRIEVAL_LIMIT\nfrom .database import Base, engine, get_db
+from .config import DOCUMENT_MAX_UPLOAD_BYTES, DOCUMENT_RETRIEVAL_LIMIT
+from .database import Base, engine, get_db
 from .models import Document
 from .repositories import ConversationRepository, MemoryRepository, ToolExecutionRepository
 from .schemas import (
