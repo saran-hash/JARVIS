@@ -1,5 +1,6 @@
 import logging
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -23,7 +24,14 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title="JARVIS API",
     description="Personal assistant with transparent memory and document retrieval.",
-    version="0.7.0",
+    version="0.8.0",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
